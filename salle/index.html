@@ -406,7 +406,10 @@ function armeFin() {
     function () { $('ar-info').textContent = 'Pas de réseau : le combat est gardé sur le téléphone et partira à la prochaine ouverture.'; });
 }
 function armeEnvoyer(envoi, ok, ko) {
-  appel('appSalleEnregistrer', [envoi], function (r) { armeEcrire('arme-a-envoyer', (armeLire('arme-a-envoyer') || []).filter(function (x) { return x.cle !== envoi.cle; })); if (ok) ok(r); }, ko);
+  // 30/11 : un seul envoi à la fois pour un même combat (fin du combat + renvoi à la réouverture partaient ensemble)
+  ARME.envois = ARME.envois || {}; if (ARME.envois[envoi.cle]) return; ARME.envois[envoi.cle] = true;
+  var fin = function () { delete ARME.envois[envoi.cle]; };
+  appel('appSalleEnregistrer', [envoi], function (r) { fin(); armeEcrire('arme-a-envoyer', (armeLire('arme-a-envoyer') || []).filter(function (x) { return x.cle !== envoi.cle; })); if (ok) ok(r); }, function (e) { fin(); if (ko) ko(e); });
 }
 function armeEnvoyerEnAttente() { (armeLire('arme-a-envoyer') || []).forEach(function (e) { armeEnvoyer(e, function () { toast('⚔ Combat ' + e.combat + ' enregistré'); }); }); }
 function armeBilan() {
