@@ -29,8 +29,8 @@ input{font:inherit;color:var(--texte);background:var(--fond);border:1px solid va
 .doux{color:var(--doux)}.aide{color:var(--doux);font-size:.9rem}.vide{color:var(--doux);text-align:center;padding:40px 0}
 .ch-titre{font-family:Cinzel,serif;font-weight:700;margin-bottom:6px}
 .arme-titre{font-family:Cinzel,serif}
-#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(120px);background:#24180d;color:#f6ebcf;padding:10px 16px;border-radius:20px;transition:transform .25s;max-width:90vw;z-index:9}
-#toast.on{transform:translateX(-50%) translateY(0)}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(120px);background:#24180d;color:#f6ebcf;padding:10px 16px;border-radius:20px;transition:transform .25s;max-width:90vw;z-index:9;visibility:hidden}
+#toast.on{transform:translateX(-50%) translateY(0);visibility:visible}
 .cle{display:flex;flex-direction:column;gap:10px}.cle input{padding:10px;font-size:18px}
 .pied{text-align:center;margin-top:18px}.pied a{color:var(--doux);font-size:.9rem}
 /* ---------- Salle d'arme (combats) ---------- */
@@ -101,6 +101,21 @@ html.arme-gros nav,html.arme-gros header{display:none!important}
 body.v-salle:has(.arme.combat) #fab-quete{display:none!important}
 .arme-titre{font-family:"Cinzel",serif;font-size:1.25rem;font-weight:700;margin:0}
 .ar-chauffe-l span,.ar-chauffe-l{color:var(--ar-ok)}
+/* Statistiques (01/12) */
+.arme-stats-go{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;width:100%;text-align:left;cursor:pointer;color:var(--texte);font-size:1rem}
+.arme-stats-go b{font-family:"Cinzel",serif}.arme-stats-go em{color:var(--ar-or);font-style:normal;font-size:.9rem}
+.ar-mesures{display:flex;gap:6px;flex-wrap:wrap}.ar-mesures button{flex:1 1 auto;font-size:.88rem;padding:6px 8px;min-height:40px}
+.ar-mesures button.actif{background:var(--ar-or);border-color:var(--ar-or);color:#fff}
+.ar-stat-combat{font-family:"Cinzel",serif;font-weight:700;margin-top:6px}.ar-stat-combat small{color:var(--doux);font-weight:400;text-transform:capitalize}
+.ar-stat{display:flex;flex-direction:column;gap:2px}.ar-stat.vide-stat{flex-direction:row;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.ar-stat-t{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.ar-stat-t b{font-size:1rem}
+.ar-stat-v{font-family:"Cinzel",serif;font-size:1.25rem;color:var(--ar-or);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ar-tend{font-size:.85rem;color:var(--doux)}.ar-tend.monte{color:var(--ar-ok)}.ar-tend.baisse{color:var(--ar-effort)}
+.ar-courbe{width:100%;height:auto;margin-top:4px;overflow:visible}
+.ar-courbe text{font-size:10px;fill:var(--doux);font-variant-numeric:tabular-nums}
+.ar-courbe .ar-grille{stroke:var(--trait);stroke-dasharray:3 3}
+.ar-courbe .ar-trace{fill:none;stroke:var(--ar-or);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.ar-courbe .ar-point{fill:var(--carte,#f3e5c4);stroke:var(--ar-or);stroke-width:1.8}.ar-courbe .ar-dernier{fill:var(--ar-or)}
 
 </style>
 </head>
@@ -179,6 +194,7 @@ function ouvrirSalle() { allerVue('salle'); vueSalle(); }
 function vueSalle() {
   var v = $('v-salle'); if (!v) return;
   if (ARME.c && ARME.c.phase !== 'fini') { armeDessiner(); return; }
+  if (ARME.stats && ARME.data) { armeStats(); return; }
   if (!ARME.data) {
     v.innerHTML = '<div class="vide">La salle d’arme s’ouvre…</div>';
     if (!ARME.chargement) { ARME.chargement = true; appel('appSalle', [], function (d) { ARME.chargement = false; ARME.data = d; armeEcrire('arme-jours', d.combats.map(function (c) { return [c.jour, c.nom]; })); armeEnvoyerEnAttente(); vueSalle(); }, function () { ARME.chargement = false; }); }
@@ -195,10 +211,12 @@ function vueSalle() {
       + groupes.map(function (g) { var e = g[0]; return '<div class="arme-ligne"><span>' + g.map(function (x) { return esc(x.nom); }).join(' <i>ou</i> ') + '</span><small>' + (armeNbChauffe(e) ? armeNbChauffe(e) + ' échauff. + ' : '') + e.series + ' × ' + e.min + '–' + e.max + ' · ' + (e.poids === null ? 'à calibrer' : armeKg(e.poids) + ' kg') + ' · ' + armeT(e.recup) + '</small></div>'; }).join('')
       + '<button class="plein arme-go" data-combat="' + esc(c.nom) + '">Entrer en combat</button></div>';
   });
+  html += '<button class="carte arme-stats-go" id="arme-stats">📈 <b>Statistiques</b><em>courbes de progression par exercice ›</em></button>';
   if (A.derniers && A.derniers.length) html += '<div class="carte"><div class="ch-titre">📜 Derniers combats</div>' + A.derniers.slice(0, 6).map(function (d) { return '<div class="arme-ligne"><span>' + esc(d.date.split('-').reverse().join('/')) + ' · ' + esc(d.combat) + '</span><small>' + armeT(d.duree) + ' dont ' + armeT(d.effort) + ' d’effort</small></div>'; }).join('') + '</div>';
   html += '<p class="aide">Le programme se modifie dans la to-do list, onglet « Salle d’arme » (colonne « Échauff. » : 0, 1 ou 2 séries d’échauffement) ; l’échauffement général dans l’onglet « Salle d’arme – échauffement ». Un poids vide = séance de calibrage.</p></div>';
   v.innerHTML = html;
   v.querySelectorAll('.arme-go').forEach(function (b) { b.onclick = function () { armeNouveau(b.dataset.combat); }; });
+  if ($('arme-stats')) $('arme-stats').onclick = function () { ARME.stats = true; armeStats(); window.scrollTo(0, 0); };
   if ($('arme-renvoyer')) $('arme-renvoyer').onclick = armeEnvoyerEnAttente;
   if ($('arme-reprendre')) $('arme-reprendre').onclick = function () {
     var c = ARME.c = enCours; c.phase = 'pret'; c.reprise = true; c.suivant = null; if (!c.echauf) { c.echauf = []; c.ewFini = true; } c.totW = c.totW || 0;
@@ -440,6 +458,54 @@ function blocCombatDuJour() {
   var jours = armeLire('arme-jours') || [], j = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][new Date().getDay()];
   var c = jours.filter(function (x) { return x[0] === j; })[0]; if (!c) return '';
   return '<button class="carte arme-jour" onclick="ouvrirSalle()"><span>⚔ <b>Combat ' + esc(c[1]) + '</b> aujourd’hui</span><em>Entrer en salle d’arme ›</em></button>';
+}
+
+/* ================= Statistiques (01/12, demande de Cairn) : courbes de progression par exercice ================= */
+// hist = [date, charge max, reps moy., récup moy., volume (reps × kg), force estimée 1RM (Epley)] ; les deux derniers manquent avant la 02-12.
+var ARME_MESURES = [['charge', 'Charge', 'kg'], ['force', 'Force estimée', 'kg'], ['volume', 'Volume', 'kg'], ['reps', 'Reps moy.', '']];
+function armeValeur(h, m) {
+  if (m === 'charge') return h[1];
+  if (m === 'reps') return Math.round(h[2] * 10) / 10;
+  if (m === 'volume') return h[4] == null ? null : h[4];
+  return h[5] != null ? h[5] : Math.round(h[1] * (1 + h[2] / 30) * 10) / 10; // ancienne version du script : estimée depuis la charge et les reps moyennes
+}
+function armeCourbe(pts, unite) {
+  var W = 320, H = 130, g = 34, d = 8, hb = 18, n = pts.length, vs = pts.map(function (p) { return p[1]; });
+  var mn = Math.min.apply(null, vs), mx = Math.max.apply(null, vs); if (mx === mn) { mx += 1; mn = Math.max(0, mn - 1); }
+  var X = function (i) { return n > 1 ? g + i * (W - g - d) / (n - 1) : (W + g) / 2; }, Y = function (v) { return d + (1 - (v - mn) / (mx - mn)) * (H - d - hb); };
+  var lig = pts.map(function (p, i) { return X(i).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' ');
+  var dat = function (iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7); };
+  return '<svg class="ar-courbe" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Courbe de ' + n + ' combats">'
+    + '<line x1="' + g + '" y1="' + Y(mx) + '" x2="' + (W - d) + '" y2="' + Y(mx) + '" class="ar-grille"/><line x1="' + g + '" y1="' + Y(mn) + '" x2="' + (W - d) + '" y2="' + Y(mn) + '" class="ar-grille"/>'
+    + '<text x="' + (g - 5) + '" y="' + (Y(mx) + 4) + '" text-anchor="end">' + armeKg(mx) + '</text><text x="' + (g - 5) + '" y="' + (Y(mn) + 4) + '" text-anchor="end">' + armeKg(mn) + '</text>'
+    + (n > 1 ? '<polyline points="' + lig + '" class="ar-trace"/>' : '')
+    + pts.map(function (p, i) { return '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="' + (i === n - 1 ? 4.5 : 3) + '" class="' + (i === n - 1 ? 'ar-dernier' : 'ar-point') + '"><title>' + dat(p[0]) + ' : ' + armeKg(p[1]) + (unite ? ' ' + unite : '') + '</title></circle>'; }).join('')
+    + '<text x="' + X(0) + '" y="' + (H - 3) + '" text-anchor="' + (n > 1 ? 'start' : 'middle') + '">' + dat(pts[0][0]) + '</text>' + (n > 1 ? '<text x="' + X(n - 1) + '" y="' + (H - 3) + '" text-anchor="end">' + dat(pts[n - 1][0]) + '</text>' : '') + '</svg>';
+}
+function armeStats() {
+  var v = $('v-salle'), A = ARME.data; if (!v || !A) return;
+  var m = ARME.mesure || 'charge', M = ARME_MESURES.filter(function (x) { return x[0] === m; })[0];
+  var html = '<div class="arme"><div class="arme-tete"><div class="arme-titre">📈 Statistiques</div><button class="gris" id="ar-stats-retour">‹ Salle d’arme</button></div>'
+    + '<div class="ar-mesures" role="tablist">' + ARME_MESURES.map(function (x) { return '<button role="tab" aria-selected="' + (x[0] === m) + '" class="' + (x[0] === m ? 'actif' : '') + '" data-mesure="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>'
+    + '<p class="aide">' + { charge: 'La charge la plus lourde soulevée à chaque combat.', force: 'Le poids que tu pourrais soulever une seule fois, estimé à partir de tes séries (formule d’Epley).', volume: 'Le travail total du combat : reps × kg, toutes séries additionnées.', reps: 'Le nombre moyen de répétitions par série.' }[m] + '</p>';
+  var rien = true;
+  A.combats.forEach(function (c) {
+    var cartes = c.exos.map(function (e) {
+      var pts = (e.hist || []).map(function (h) { return [h[0], armeValeur(h, m)]; }).filter(function (p) { return p[1] != null; }), Mx = M;
+      // poids du corps sans lest (charge 0) : la courbe montre les reps, plus parlantes qu'une ligne à 0 kg
+      if (m !== 'reps' && pts.length && pts.every(function (p) { return !(p[1] > 0); })) { pts = (e.hist || []).map(function (h) { return [h[0], armeValeur(h, 'reps')]; }); Mx = ['reps', 'Reps moy.', 'reps']; }
+      if (!pts.length) return '<div class="carte ar-stat vide-stat"><b>' + esc(e.nom) + '</b><span class="doux">' + (e.hist && e.hist.length && m === 'volume' ? 'Le volume s’affichera dès la prochaine version du script.' : 'Pas encore de combat.') + '</span></div>';
+      rien = false;
+      var der = pts[pts.length - 1][1], prem = pts[0][1], ecart = Math.round((der - prem) * 10) / 10, u = Mx[2] ? ' ' + Mx[2] : '';
+      var tend = (Mx !== M ? 'sans lest : reps moyennes · ' : '') + (pts.length < 2 ? '1er combat' : (ecart > 0 ? '▲ +' : ecart < 0 ? '▼ ' : '= ') + (ecart ? armeKg(ecart) + u : 'stable') + ' depuis le ' + pts[0][0].slice(8, 10) + '/' + pts[0][0].slice(5, 7));
+      return '<div class="carte ar-stat"><div class="ar-stat-t"><b>' + esc(e.nom) + '</b><span class="ar-stat-v">' + armeKg(der) + u + '</span></div><div class="ar-tend ' + (ecart > 0 ? 'monte' : ecart < 0 ? 'baisse' : '') + '">' + tend + ' · ' + pts.length + ' combat' + (pts.length > 1 ? 's' : '') + '</div>' + armeCourbe(pts, Mx[2]) + '</div>';
+    }).join('');
+    html += '<div class="ar-stat-combat">⚔ ' + esc(c.nom) + ' <small>' + esc(c.jour) + '</small></div>' + cartes;
+  });
+  if (rien) html += '<p class="aide">Les courbes se dessinent au fil de tes combats.</p>';
+  v.innerHTML = html + '</div>';
+  $('ar-stats-retour').onclick = function () { ARME.stats = false; vueSalle(); window.scrollTo(0, 0); };
+  v.querySelectorAll('[data-mesure]').forEach(function (b) { b.onclick = function () { ARME.mesure = b.dataset.mesure; armeStats(); }; });
 }
 
 // Ouverture : pas de clé → on la demande ; sinon la salle d'arme (programme du Sheet, combat interrompu, combats en attente de réseau)
