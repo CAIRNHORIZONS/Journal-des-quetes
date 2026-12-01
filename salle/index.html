@@ -143,8 +143,8 @@ function demanderCle() {
 // bouton « Valider » quand les reps et le poids sont pré-remplis, temps entre deux exercices compté à part, écran gardé allumé,
 // rappel de la dernière performance, mode « gros chiffres », courbes de progression dans le bilan.
 // Demande de Cairn (27/11) : échauffement général guidé en début de combat (étapes chronométrées, un coup sourd à chaque étape),
-// puis une série d'échauffement légère (10 reps à ~70 %, demande de Cairn du 01/12) avant chaque exercice, hors progression.
-var ARME_RECUP_CHAUFFE = 60, ARME_REPS_CHAUFFE = 10;
+// puis une série d'échauffement légère (5 reps à 70 %, demande de Cairn du 01/12) avant chaque exercice, hors progression.
+var ARME_RECUP_CHAUFFE = 60, ARME_REPS_CHAUFFE = 5; // 01/12 (Cairn) : 5 reps à 70 %
 var ARME = { data: null, c: null, timer: null, verrou: null, ac: null, chargement: false };
 function armeKg(n) { return n === null || n === undefined || n === '' ? '?' : String(Math.round(n * 100) / 100).replace('.', ','); }
 function armeT(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
