@@ -143,7 +143,7 @@ function demanderCle() {
 // bouton « Valider » quand les reps et le poids sont pré-remplis, temps entre deux exercices compté à part, écran gardé allumé,
 // rappel de la dernière performance, mode « gros chiffres », courbes de progression dans le bilan.
 // Demande de Cairn (27/11) : échauffement général guidé en début de combat (étapes chronométrées, un coup sourd à chaque étape),
-// puis une série d'échauffement légère (10 reps à ~50 %) avant chaque exercice, hors progression.
+// puis une série d'échauffement légère (10 reps à ~70 %, demande de Cairn du 01/12) avant chaque exercice, hors progression.
 var ARME_RECUP_CHAUFFE = 60, ARME_REPS_CHAUFFE = 10;
 var ARME = { data: null, c: null, timer: null, verrou: null, ac: null, chargement: false };
 function armeKg(n) { return n === null || n === undefined || n === '' ? '?' : String(Math.round(n * 100) / 100).replace('.', ','); }
@@ -290,11 +290,11 @@ function armeDerniere() {
   armeVisible('ar-derniere', true);
   $('ar-derniere').innerHTML = '<span>La dernière fois :</span>' + e.derniere.map(function (r, k) { return '<b class="' + (k === c.s ? 'ici' : '') + '">' + (r == null ? '–' : r) + '</b>'; }).join('') + (e.dernierPoids != null ? '<span>à ' + armeKg(e.dernierPoids) + ' kg</span>' : '');
 }
-/** Charge de la série d'échauffement : ~50 % arrondi au pas (barre : 20 kg minimum ; poids du corps : sans lest). */
+/** Charge de la série d'échauffement : 70 % (Cairn, 01/12) arrondi au pas (barre : 20 kg minimum ; poids du corps : sans lest). */
 function armePoidsChauffe(e, it) {
   var p = armePoidsPrevu(e, it); if (p === '' || p == null) return '';
   if (/poids du corps/i.test(e.materiel || '')) return 0;
-  var pas = e.pas || 2.5, w = Math.round(p * 0.5 / pas) * pas; return /barre/i.test(e.materiel || '') ? Math.max(20, w) : w;
+  var pas = e.pas || 2.5, w = Math.round(p * 0.7 / pas) * pas; return /barre/i.test(e.materiel || '') ? Math.max(20, w) : w;
 }
 function armeLancerEffort() {
   var c = ARME.c, e = armeEx(), it = armeIt(); c.phase = 'effort'; c.t0 = Date.now(); c.pause = null; c.reprise = false;
