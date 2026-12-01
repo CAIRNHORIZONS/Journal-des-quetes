@@ -1317,6 +1317,10 @@ function vueTableau() {
   v.querySelectorAll('[data-fiche]').forEach(function (b) { b.onclick = function () { ouvrirFiche(b.dataset.fiche); }; });
   var pr = $('paie-recue'); if (pr) pr.onclick = function () { if (!confirm('Ta paie du campus est arrivée ? Tous les écus de ta Bourse deviennent des euros.')) return; pr.disabled = true; appel('appPaieRecue', [''], function (r) { toast(r.msg); setTimeout(charger, 800); }, function () { pr.disabled = false; }); };
   v.querySelectorAll('[data-regle]').forEach(function (b) { b.onclick = function () { menuRegle(b.closest('.imp'), b.dataset.regle, ''); }; });
+  v.querySelectorAll('[data-facture]').forEach(function (b) {
+    b.onclick = function () { b.disabled = true; b.textContent = 'Préparation…'; var f = b.dataset.facture.split('|');
+      appel('appBrouillonFacture', [f[0], f[1]], function (r) { toast(r.msg); setTimeout(charger, 800); }, function () { b.disabled = false; b.textContent = 'Préparer le brouillon dans Qonto'; }); };
+  });
   v.querySelectorAll('[data-rel]').forEach(function (b) {
     b.onclick = function () { b.disabled = true; b.textContent = '…'; appel('appRelancer', [b.dataset.rel], function (msg) { toast(msg); charger(); }); };
   });
@@ -1364,8 +1368,8 @@ function elementsQJ_() {
   // 26/11 (Cairn) : une quête commencée (« Commencer le » atteint) apparaît d'elle-même dans les quêtes du jour, jusqu'à ce qu'elle soit faite ou reportée
   D.taches.filter(function (t) { return !t.aVenir && (t.retard || t.aujourdhui || (t.debutIso && t.debutIso <= iso)); }).forEach(function (t) {
     var enCours = !t.retard && !t.aujourdhui;
-    out.push({ id: 'n' + t.n, html: '<div class="qj tache-jour" data-n="' + t.n + '"><span class="qj-h">' + (t.retard ? '⚠' : '📜') + '</span><span class="qj-t"><b>' + esc(t.tache) + '</b><small>' + esc(t.section) + (t.retard ? ' · <em>délai dépassé</em>' : enCours ? (t.echeance ? ' · avant le ' + esc(t.echeance) : ' · en cours') : ' · aujourd’hui') + '</small></span><button class="coche" aria-label="Fait"></button></div>',
-      cat: t.section, heure: enCours ? '99:99' : '99:98', fait: false, imp: t.retard ? 100 : enCours ? 50 : 80, gain: t.xp || 10, urgent: !enCours, enCours: enCours, ech: t.echeanceIso || '9999-12-31' });
+    out.push({ id: 'n' + t.n, html: '<div class="qj tache-jour" data-n="' + t.n + '"><span class="qj-h">' + (t.retard ? '⚠' : /^FACTURE_/.test(t.cle || '') ? '👑' : '📜') + '</span><span class="qj-t"><b>' + esc(t.tache) + '</b><small>' + esc(t.section) + (t.retard ? ' · <em>délai dépassé</em>' : enCours ? (t.echeance ? ' · avant le ' + esc(t.echeance) : ' · en cours') : ' · aujourd’hui') + '</small></span><button class="coche" aria-label="Fait"></button></div>',
+      cat: t.section, heure: enCours ? '99:99' : '99:98', fait: false, imp: /^FACTURE_/.test(t.cle || '') ? 300 : t.retard ? 100 : enCours ? 50 : 80, epingle: /^FACTURE_/.test(t.cle || ''), gain: t.xp || 10, urgent: !enCours, enCours: enCours, ech: t.echeanceIso || '9999-12-31' });
   });
   return out;
 }
@@ -1380,6 +1384,8 @@ function blocQuetesUnifie() {
     : QJ_TRI === 'gain' ? function (a, b) { return (a.fait - b.fait) || (b.gain - a.gain) || (a.heure < b.heure ? -1 : 1); }
     : function (a, b) { return a.heure < b.heure ? -1 : a.heure > b.heure ? 1 : 0; });
   liste = ordonnerQP_(liste); // la quête principale du jour (choisie au rituel de l'aube) passe en tête
+  // 01/12 (Cairn) : « Valider la facture … » (brouillon Qonto prêt) passe tout en haut, quel que soit le tri
+  liste = liste.filter(function (x) { return x.epingle; }).concat(liste.filter(function (x) { return !x.epingle; }));
   // 26/11 (Cairn) : 5 quêtes « en cours » au plus (les plus proches de leur date limite), bouton « Voir tout » pour le reste
   var enC = liste.filter(function (x) { return x.enCours; }).sort(function (a, b) { return a.ech < b.ech ? -1 : a.ech > b.ech ? 1 : 0; });
   var gardees = enC.slice(0, QJ_MAX_EN_COURS).map(function (x) { return x.id; }), cachees = Math.max(0, enC.length - QJ_MAX_EN_COURS);
@@ -3362,10 +3368,27 @@ function vueTresor(A) {
   return guide('tresoriere', 'Chaque quête accomplie te rapporte des <b>écus</b> : de l’argent gagné, mais pas encore arrivé. Dès que le client paie (virement sur Qonto, carte, ou espèces marquées « ✓ Réglé »), ses écus deviennent des <b>euros</b>. La piscine du campus, elle, se compte toute seule en <b>rubis</b> (à dépenser en boutique comme l’or) et en XP selon tes heures, à la fin de chaque séance.')
     + qonto
     + bloc(P.tresor, 'Trésor de l’Empire', '🏛️', 'tresor', 'Cairn Horizons · ce qui est facturé')
+    + carteFactures_(A.factures)
     + (P.rubis ? '<div class="poche rubis"><div class="po-tete"><span class="po-ico">' + ICONE_RUBIS.replace('width="14" height="14"', 'width="26" height="26"') + '</span><span><b>Rubis</b><small>Piscine du campus · 1 rubis par euro net · à dépenser en boutique comme l’or</small></span></div><div class="po-mois"><b>' + (A.rubis !== undefined ? A.rubis : P.rubis.total) + '</b><span>à dépenser · ' + P.rubis.mois + ' gagnés ce mois-ci · ' + P.rubis.total + ' depuis le 1/11</span></div></div>' : '')
     + (P.gemmes && P.gemmes.total ? '<div class="poche gemmes"><div class="po-tete"><span class="po-ico">💎</span><span><b>Gemmes du conseiller</b><small>600 par premier rendez-vous (R1) accompli</small></span></div><div class="po-mois"><b>' + P.gemmes.total + '</b><span>' + P.gemmes.r1 + ' R1 accompli' + (P.gemmes.r1 > 1 ? 's' : '') + '</span></div></div>' : '')
     + (P.derniers.length ? '<div class="carte"><div class="ch-titre">📜 Dernières quêtes validées</div>' + P.derniers.map(function (d) { return '<div class="serie"><span>' + esc(d.date) + ' · ' + esc(d.libelle) + '</span><b>' + (d.poche === 'Bourse' ? '👛 ' : '🏛️ ') + eur(d.montant).replace(' €', d.paye ? ' €' : ' écus') + '</b></div>'; }).join('') + '</div>' : '')
     + '<div class="carte"><div class="ch-titre">🪙 Pièces d’or : ' + A.or + '</div><div class="aide" style="padding:0 12px 10px">La monnaie de la boutique : 1 pièce par euro gagné, plus les primes des défis et des quêtes du mois, moins tes achats.</div></div>';
+}
+
+// ---------- 🧾 Factures du mois (01/12) : aperçu du brouillon Qonto des clients réguliers ----------
+function carteFactures_(F) {
+  if (!F || !F.length) return '';
+  return '<div class="carte factures"><div class="ch-titre">🧾 Factures du mois</div>' + F.map(function (f) {
+    if (f.erreur) return '<div class="aide" style="padding:0 12px 10px"><b>' + esc(f.client) + '</b> : calcul impossible (' + esc(f.erreur) + ')</div>';
+    var tete = '<div class="moment">' + esc(f.client) + ' · ' + esc(f.nomMois) + (f.enCours ? ' (mois en cours)' : '') + '</div>';
+    var lignes = f.lignes.length ? f.lignes.map(function (l) { return '<div class="serie"><span>' + esc(l.titre) + ' · ' + String(l.heures).replace('.', ',') + ' h × ' + eur(l.tarif) + '</span><b>' + eur(l.heures * l.tarif) + '</b></div>'; }).join('')
+      + '<div class="serie"><span><b>Total</b> (TVA non applicable, art. 293 B du CGI)</span><b>' + eur(f.total) + '</b></div>' : '<div class="aide" style="padding:0 12px">Aucune heure pour l’instant.</div>';
+    var rq = (f.remarques || []).length ? '<div class="qo-alerte">⚠ À vérifier : ' + f.remarques.map(esc).join(' ; ') + '</div>' : '';
+    var pied = f.brouillon ? '<div class="aide" style="padding:6px 12px 10px">✅ Brouillon prêt dans Qonto : relis-le, puis Finaliser et Envoyer. <a href="https://app.qonto.com" target="_blank" rel="noopener">Ouvrir Qonto</a></div>'
+      : f.enCours ? '<div class="aide" style="padding:6px 12px 10px">Le brouillon se crée tout seul le dernier jour du mois à 20 h.</div>'
+      : f.lignes.length ? '<div style="padding:6px 12px 10px"><button class="vert" data-facture="' + esc(f.client) + '|' + esc(f.mois) + '">Préparer le brouillon dans Qonto</button></div>' : '';
+    return tete + lignes + rq + pied;
+  }).join('') + '</div>';
 }
 // ---------- Relevé client (fiche) ----------
 function blocReleve(f) {
