@@ -1214,7 +1214,7 @@ window.addEventListener('error', function (ev) { try { var v = document.querySel
 function charger() {
   $('rafraichir').disabled = true;
   google.script.run.withSuccessHandler(function (d) { D = d; $('rafraichir').disabled = false; try { afficher(); } catch (e) { console.error(e); } setTimeout(diagnostic_, 1500); })
-    .withFailureHandler(function (e) { $('rafraichir').disabled = false; if (/Accès réservé/.test(String((e && e.message) || e))) { try { localStorage.removeItem('cle-quetes'); } catch (x) {} if (!/[?&]cle=/.test(location.search)) { location.reload(); return; } } var m = '<div class="vide">⚠️ Le Journal n’a pas pu charger : ' + esc(e.message || e) + '</div>'; $('v-taches').innerHTML = m; $('v-jour').innerHTML = m; })
+    .withFailureHandler(function (e) { $('rafraichir').disabled = false; if (/Accès réservé/.test(String((e && e.message) || e))) { try { localStorage.removeItem('cle-quetes'); } catch (x) {} if (!/[?&]cle=/.test(location.search)) { location.reload(); return; } } if (D && D.taches) { try { afficher(); } catch (x) {} $('maj').textContent = '⚠️ hors ligne · ' + (D.maj || ''); toast('⚠️ Le script ne répond pas : données gardées du ' + (D.maj || 'dernier passage') + ' (' + (e && e.message || e) + ')'); return; } var m = '<div class="vide">⚠️ Le Journal n’a pas pu charger : ' + esc(e.message || e) + '</div>'; $('v-taches').innerHTML = m; $('v-jour').innerHTML = m; })
     .appDonnees(CLE);
 }
 function afficher() {
