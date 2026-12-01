@@ -1145,10 +1145,11 @@ html.nuit :is(.rp-choix button,.rp-q button,.rp-case),html[data-esth="Cn"] :is(.
 var API = 'https://script.google.com/macros/s/AKfycbyJnnZpvxjD49iS-2nT9j0VMxLHY9k9exzrR4W17hedh1TV29pyT0rIRAe9GUOnOFHi/exec';
 (function () {
   function appeler(nom, args, ok, ko) {
+    var fini = false, minuterie = setTimeout(function () { if (fini) return; fini = true; if (ko) ko(new Error('Le Drive ne répond pas (45 s) : touche ↻ pour réessayer')); }, 45000);
     fetch(API, { method: 'POST', body: JSON.stringify({ action: 'app', fn: nom, args: args }) })
       .then(function (r) { return r.json(); })
-      .then(function (d) { if (d.ok) { if (ok) ok(d.r); } else if (ko) ko(new Error(d.erreur || 'Erreur')); })
-      .catch(function () { if (ko) ko(new Error('Connexion impossible : vérifie le réseau')); });
+      .then(function (d) { if (fini) return; fini = true; clearTimeout(minuterie); if (d.ok) { if (ok) ok(d.r); } else if (ko) ko(new Error(d.erreur || 'Erreur')); })
+      .catch(function () { if (fini) return; fini = true; clearTimeout(minuterie); if (ko) ko(new Error('Connexion impossible : vérifie le réseau')); });
   }
   function chaine(ok, ko) {
     return new Proxy({}, { get: function (_, nom) {
@@ -1227,7 +1228,7 @@ function afficher() {
   try { if (D.aventure) { $('n-aventure').textContent = D.aventure.defis.filter(function (d) { return d.fait && !d.reclame; }).length || ''; vueAventure(); brancherHabitudes($('v-jour')); brancherQuetesJour($('v-jour')); }
     $('v-jour').querySelectorAll('[data-av]').forEach(function (b) { b.onclick = function () { allerVue('aventure'); ongletAventure(b.dataset.av); }; });
     majBandeau(); guidesVues(); } catch (e) { console.error(e); }
-  try { localStorage.setItem('journal-donnees', JSON.stringify(D)); } catch (e) {}
+  try { D._gardeLe = isoJ(new Date()); localStorage.setItem('journal-donnees', JSON.stringify(D)); } catch (e) {}
 }
 
 // ---------- Aujourd'hui : le tableau de bord ----------
@@ -2703,7 +2704,7 @@ document.addEventListener('click', function (e) {
   var x = e.target;
   if (x.closest('button, a, input, textarea, select, label')) {
     var b = x.closest('button');
-    if (b && b.dataset.c) { allerVue(b.dataset.c); return; }
+    if (b && b.dataset.c && b.closest('.courrier-onglets')) { allerVue(b.dataset.c); return; } // 30/11 : seulement les onglets du Courrier (les boutons − / + de la Salle d'arme ouvraient une vue vide)
     if (b && b.dataset.z) { changerTaille(Number(b.dataset.z)); return; }
     if (b && b.dataset.style) { if (window.basculerStyle) basculerStyle(); setTimeout(function () { var r = document.querySelector('.reglages-affichage'); if (r) r.remove(); retoucher_(); }, 50); return; }
     if (b && b.classList.contains('carte-bascule')) { document.documentElement.classList.toggle('carte-visible'); return; }
@@ -3309,7 +3310,7 @@ function carteQueteJour(q) {
 }
 function blocQuetesDuJour() {
   var A = D.aventure; if (!A || !A.quetes) return '';
-  var iso = isoJ(new Date()), auj = A.quetes.filter(function (q) { return q.jour === iso; }), att = A.quetes.filter(function (q) { return q.jour < iso && !q.fait; });
+  var iso = isoJ(new Date()), auj = A.quetes.filter(function (q) { return q.jour === iso && q.type !== 'campus'; }), att = A.quetes.filter(function (q) { return q.jour < iso && !q.fait && q.type !== 'campus'; });
   if (!auj.length && !att.length) return '';
   var tot = auj.filter(function (q) { return q.poche && !q.fait && q.montant; }).reduce(function (s, q) { return s + q.montant; }, 0);
   var html = '<div class="carte quetes-jour"><div class="ch-titre">⚔️ Quêtes du jour' + (tot ? '<small class="doux">encore ' + eur(tot).replace(' €', ' écus') + ' à gagner</small>' : '') + '</div>'
@@ -3478,8 +3479,8 @@ function armeDessiner() {
     + '<div class="ar-anneau"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" fill="none" stroke="var(--trait)" stroke-width="4"/><circle id="ar-arc" cx="50" cy="50" r="45" fill="none" stroke="var(--ar-or)" stroke-width="5" stroke-linecap="round" stroke-dasharray="282.7" stroke-dashoffset="0"/></svg>'
     + '<div class="ar-temps"><b id="ar-temps">0:00</b><span id="ar-tlib">touche pour commencer</span></div></div>'
     + '<div class="ar-charge" id="ar-charge" hidden></div>'
-    + '<div class="ar-saisie" id="ar-saisie" hidden><div><label for="ar-reps">Reps faites</label><div class="ar-pas"><button data-c="ar-reps" data-p="-1" aria-label="Une rep de moins">−</button><input id="ar-reps" type="number" inputmode="numeric"><button data-c="ar-reps" data-p="1" aria-label="Une rep de plus">+</button></div></div>'
-    + '<div><label for="ar-poids">Poids (kg)</label><div class="ar-pas"><button data-c="ar-poids" data-p="-1" aria-label="Moins lourd">−</button><input id="ar-poids" type="number" inputmode="decimal" step="0.5" placeholder="?"><button data-c="ar-poids" data-p="1" aria-label="Plus lourd">+</button></div></div></div>'
+    + '<div class="ar-saisie" id="ar-saisie" hidden><div><label for="ar-reps">Reps faites</label><div class="ar-pas"><button data-ar="ar-reps" data-p="-1" aria-label="Une rep de moins">−</button><input id="ar-reps" type="number" inputmode="numeric"><button data-ar="ar-reps" data-p="1" aria-label="Une rep de plus">+</button></div></div>'
+    + '<div><label for="ar-poids">Poids (kg)</label><div class="ar-pas"><button data-ar="ar-poids" data-p="-1" aria-label="Moins lourd">−</button><input id="ar-poids" type="number" inputmode="decimal" step="0.5" placeholder="?"><button data-ar="ar-poids" data-p="1" aria-label="Plus lourd">+</button></div></div></div>'
     + '<p class="aide" id="ar-aide">Trois coups sourds, puis la cloche : c’est la reprise.</p>'
     + '<div class="ar-boutons"><button class="ar-grand" id="ar-principal">' + (c.reprise ? 'Reprendre le combat' : 'Commencer le combat') + '</button><button class="gris" id="ar-plus15" hidden>+15 s</button><button class="gris" id="ar-passer" hidden>Reprendre maintenant</button></div>'
     + '<button class="ar-lien" id="ar-finexo" hidden>Terminer cet exercice maintenant</button></div>'
@@ -3494,7 +3495,7 @@ function armeDessiner() {
     it.coupe = it.log.length + 1; armeFinEffort(); };
   $('ar-gros').onclick = function () { c.gros = !c.gros; v.querySelector('.arme').classList.toggle('gros', c.gros); document.documentElement.classList.toggle('arme-gros', c.gros); this.setAttribute('aria-pressed', c.gros); };
   $('ar-quitter').onclick = function () { if (c.phase === 'pret' || c.phase === 'fini' || this.dataset.sur) { armeArreter(); armeSauver(); if (c.phase === 'fini') armeEcrire('arme-encours', null); ARME.c = null; vueSalle(); } else { this.dataset.sur = 1; this.textContent = 'Quitter ? (il reste dans « reprendre »)'; } };
-  v.querySelectorAll('[data-c]').forEach(function (b) { b.onclick = function () { var i = $(b.dataset.c), e = armeEx(), pas = b.dataset.c === 'ar-poids' ? (e.pas || 2.5) : 1; i.value = Math.max(0, Math.round(((+i.value || 0) + (+b.dataset.p) * pas) * 100) / 100); c.valide = false; armeMajValider(); }; });
+  v.querySelectorAll('[data-ar]').forEach(function (b) { b.onclick = function () { var i = $(b.dataset.ar), e = armeEx(), pas = b.dataset.ar === 'ar-poids' ? (e.pas || 2.5) : 1; i.value = Math.max(0, Math.round(((+i.value || 0) + (+b.dataset.p) * pas) * 100) / 100); c.valide = false; armeMajValider(); }; });
   ['ar-reps', 'ar-poids'].forEach(function (id) { $(id).oninput = function () { c.valide = false; armeMajValider(); }; });
   document.documentElement.classList.toggle('arme-gros', !!c.gros);
   armeBataille();
@@ -3648,7 +3649,10 @@ function armeFin() {
     function () { $('ar-info').textContent = 'Pas de réseau : le combat est gardé sur le téléphone et partira à la prochaine ouverture.'; });
 }
 function armeEnvoyer(envoi, ok, ko) {
-  appel('appSalleEnregistrer', [envoi], function (r) { armeEcrire('arme-a-envoyer', (armeLire('arme-a-envoyer') || []).filter(function (x) { return x.cle !== envoi.cle; })); if (ok) ok(r); }, ko);
+  // 30/11 : un seul envoi à la fois pour un même combat (fin du combat + renvoi à la réouverture partaient ensemble)
+  ARME.envois = ARME.envois || {}; if (ARME.envois[envoi.cle]) return; ARME.envois[envoi.cle] = true;
+  var fin = function () { delete ARME.envois[envoi.cle]; };
+  appel('appSalleEnregistrer', [envoi], function (r) { fin(); armeEcrire('arme-a-envoyer', (armeLire('arme-a-envoyer') || []).filter(function (x) { return x.cle !== envoi.cle; })); if (ok) ok(r); }, function (e) { fin(); if (ko) ko(e); });
 }
 function armeEnvoyerEnAttente() { (armeLire('arme-a-envoyer') || []).forEach(function (e) { armeEnvoyer(e, function () { toast('⚔ Combat ' + e.combat + ' enregistré'); }); }); }
 function armeBilan() {
@@ -4338,7 +4342,7 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 (function () {
   var m = location.search.match(/[?&]vue=(jour|tableau|taches|sms|presages|aventure)/);
   if (m) setTimeout(function () { allerVue(m[1]); if (/saisie=1/.test(location.search)) setTimeout(function () { var z = $('nv-tache'); if (z) z.focus(); }, 300); }, 0);
-  try { var g = JSON.parse(localStorage.getItem('journal-donnees') || 'null'); if (g && g.taches && !D) { D = g; afficher(); $('maj').textContent = 'gardé · ' + (g.maj || ''); } } catch (e) {}
+  try { var g = JSON.parse(localStorage.getItem('journal-donnees') || 'null'); if (g && g.taches && !D) { D = g; afficher(); $('maj').textContent = 'gardé · ' + (g.maj || ''); if (g._gardeLe !== isoJ(new Date())) { $('maj').textContent = 'mise à jour…'; $('v-jour').innerHTML = '<div class="vide">⏳ Le Journal se met à jour pour aujourd’hui…<br><small>Si ce message reste plus d’une minute, touche ↻.</small></div>'; } } } catch (e) {}
 })();
 if (CLE) charger();
 </script>
