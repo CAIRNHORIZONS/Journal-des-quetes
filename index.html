@@ -662,6 +662,25 @@ html.arme-gros nav,html.arme-gros header{display:none!important}
 body.v-salle:has(.arme.combat) #fab-quete{display:none!important}
 .arme-titre{font-family:"Cinzel",serif;font-size:1.25rem;font-weight:700;margin:0}
 .ar-chauffe-l span,.ar-chauffe-l{color:var(--ar-ok)}
+/* Statistiques (01/12) */
+.arme-stats-go{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;width:100%;text-align:left;cursor:pointer;color:var(--texte);font-size:1rem}
+.arme-stats-go b{font-family:"Cinzel",serif}.arme-stats-go em{color:var(--ar-or);font-style:normal;font-size:.9rem}
+.ar-mesures{display:flex;gap:6px;flex-wrap:wrap}.ar-mesures button{flex:1 1 auto;font-size:.88rem;padding:6px 8px;min-height:40px}
+.ar-mesures button.actif{background:var(--ar-or);border-color:var(--ar-or);color:#fff}
+.ar-stat-combat{font-family:"Cinzel",serif;font-weight:700;margin-top:6px}.ar-stat-combat small{color:var(--doux);font-weight:400;text-transform:capitalize}
+.ar-stat{display:flex;flex-direction:column;gap:2px}.ar-stat.vide-stat{flex-direction:row;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.ar-stat-t{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.ar-stat-t b{font-size:1rem}
+.ar-stat-v{font-family:"Cinzel",serif;font-size:1.25rem;color:var(--ar-or);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ar-tend{font-size:.85rem;color:var(--doux)}.ar-tend.monte{color:var(--ar-ok)}.ar-tend.baisse{color:var(--ar-effort)}
+.ar-courbe{width:100%;height:auto;margin-top:4px;overflow:visible}
+.ar-courbe text{font-size:10px;fill:var(--doux);font-variant-numeric:tabular-nums}
+.ar-courbe .ar-grille{stroke:var(--trait);stroke-dasharray:3 3}
+.ar-courbe .ar-trace{fill:none;stroke:var(--ar-or);stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.ar-courbe .ar-point{fill:var(--carte,#f3e5c4);stroke:var(--ar-or);stroke-width:1.8}.ar-courbe .ar-dernier{fill:var(--ar-or)}
+/* 01/12 : choix des stats suivies */
+.ar-mesures button.ar-choisir{flex:0 0 auto;border-style:dashed;border-color:var(--ar-or);color:var(--ar-or);margin:0;align-self:stretch}.ar-mesures button.ar-choisir.ouvert{border-style:solid;border-color:var(--ar-or)}
+.ar-choix{display:flex;flex-direction:column;gap:8px}.ar-choix-l{display:flex;flex-wrap:wrap;gap:6px}
+.ar-choix-l button{font-size:.88rem;padding:6px 10px;min-height:40px}.ar-choix-l button.actif{background:var(--ar-or);border-color:var(--ar-or);color:#fff}
 
 /* =================== LISIBILITÉ (23/11) =================== */
 :root{--neutre:#4f4234;--zoom:1}
@@ -3409,8 +3428,8 @@ function blocReleve(f) {
 // bouton « Valider » quand les reps et le poids sont pré-remplis, temps entre deux exercices compté à part, écran gardé allumé,
 // rappel de la dernière performance, mode « gros chiffres », courbes de progression dans le bilan.
 // Demande de Cairn (27/11) : échauffement général guidé en début de combat (étapes chronométrées, un coup sourd à chaque étape),
-// puis une série d'échauffement légère (10 reps à ~50 %) avant chaque exercice, hors progression.
-var ARME_RECUP_CHAUFFE = 60, ARME_REPS_CHAUFFE = 10;
+// puis une série d'échauffement légère (5 reps à 70 %, demande de Cairn du 01/12) avant chaque exercice, hors progression.
+var ARME_RECUP_CHAUFFE = 60, ARME_REPS_CHAUFFE = 5; // 01/12 (Cairn) : 5 reps à 70 %
 var ARME = { data: null, c: null, timer: null, verrou: null, ac: null, chargement: false };
 function armeKg(n) { return n === null || n === undefined || n === '' ? '?' : String(Math.round(n * 100) / 100).replace('.', ','); }
 function armeT(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
@@ -3445,6 +3464,7 @@ function ouvrirSalle() { allerVue('salle'); vueSalle(); }
 function vueSalle() {
   var v = $('v-salle'); if (!v) return;
   if (ARME.c && ARME.c.phase !== 'fini') { armeDessiner(); return; }
+  if (ARME.stats && ARME.data) { armeStats(); return; }
   if (!ARME.data) {
     v.innerHTML = '<div class="vide">La salle d’arme s’ouvre…</div>';
     if (!ARME.chargement) { ARME.chargement = true; appel('appSalle', [], function (d) { ARME.chargement = false; ARME.data = d; armeEcrire('arme-jours', d.combats.map(function (c) { return [c.jour, c.nom]; })); armeEnvoyerEnAttente(); vueSalle(); }, function () { ARME.chargement = false; }); }
@@ -3461,10 +3481,12 @@ function vueSalle() {
       + groupes.map(function (g) { var e = g[0]; return '<div class="arme-ligne"><span>' + g.map(function (x) { return esc(x.nom); }).join(' <i>ou</i> ') + '</span><small>' + (armeNbChauffe(e) ? armeNbChauffe(e) + ' échauff. + ' : '') + e.series + ' × ' + e.min + '–' + e.max + ' · ' + (e.poids === null ? 'à calibrer' : armeKg(e.poids) + ' kg') + ' · ' + armeT(e.recup) + '</small></div>'; }).join('')
       + '<button class="plein arme-go" data-combat="' + esc(c.nom) + '">Entrer en combat</button></div>';
   });
+  html += '<button class="carte arme-stats-go" id="arme-stats">📈 <b>Statistiques</b><em>courbes de progression par exercice ›</em></button>';
   if (A.derniers && A.derniers.length) html += '<div class="carte"><div class="ch-titre">📜 Derniers combats</div>' + A.derniers.slice(0, 6).map(function (d) { return '<div class="arme-ligne"><span>' + esc(d.date.split('-').reverse().join('/')) + ' · ' + esc(d.combat) + '</span><small>' + armeT(d.duree) + ' dont ' + armeT(d.effort) + ' d’effort</small></div>'; }).join('') + '</div>';
   html += '<p class="aide">Le programme se modifie dans la to-do list, onglet « Salle d’arme » (colonne « Échauff. » : 0, 1 ou 2 séries d’échauffement) ; l’échauffement général dans l’onglet « Salle d’arme – échauffement ». Un poids vide = séance de calibrage.</p></div>';
   v.innerHTML = html;
   v.querySelectorAll('.arme-go').forEach(function (b) { b.onclick = function () { armeNouveau(b.dataset.combat); }; });
+  if ($('arme-stats')) $('arme-stats').onclick = function () { ARME.stats = true; armeStats(); window.scrollTo(0, 0); };
   if ($('arme-renvoyer')) $('arme-renvoyer').onclick = armeEnvoyerEnAttente;
   if ($('arme-reprendre')) $('arme-reprendre').onclick = function () {
     var c = ARME.c = enCours; c.phase = 'pret'; c.reprise = true; c.suivant = null; if (!c.echauf) { c.echauf = []; c.ewFini = true; } c.totW = c.totW || 0;
@@ -3556,11 +3578,11 @@ function armeDerniere() {
   armeVisible('ar-derniere', true);
   $('ar-derniere').innerHTML = '<span>La dernière fois :</span>' + e.derniere.map(function (r, k) { return '<b class="' + (k === c.s ? 'ici' : '') + '">' + (r == null ? '–' : r) + '</b>'; }).join('') + (e.dernierPoids != null ? '<span>à ' + armeKg(e.dernierPoids) + ' kg</span>' : '');
 }
-/** Charge de la série d'échauffement : ~50 % arrondi au pas (barre : 20 kg minimum ; poids du corps : sans lest). */
+/** Charge de la série d'échauffement : 70 % (Cairn, 01/12) arrondi au pas (barre : 20 kg minimum ; poids du corps : sans lest). */
 function armePoidsChauffe(e, it) {
   var p = armePoidsPrevu(e, it); if (p === '' || p == null) return '';
   if (/poids du corps/i.test(e.materiel || '')) return 0;
-  var pas = e.pas || 2.5, w = Math.round(p * 0.5 / pas) * pas; return /barre/i.test(e.materiel || '') ? Math.max(20, w) : w;
+  var pas = e.pas || 2.5, w = Math.round(p * 0.7 / pas) * pas; return /barre/i.test(e.materiel || '') ? Math.max(20, w) : w;
 }
 function armeLancerEffort() {
   var c = ARME.c, e = armeEx(), it = armeIt(); c.phase = 'effort'; c.t0 = Date.now(); c.pause = null; c.reprise = false;
@@ -3706,6 +3728,72 @@ function blocCombatDuJour() {
   var jours = armeLire('arme-jours') || [], j = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][new Date().getDay()];
   var c = jours.filter(function (x) { return x[0] === j; })[0]; if (!c) return '';
   return '<button class="carte arme-jour" onclick="ouvrirSalle()"><span>⚔ <b>Combat ' + esc(c[1]) + '</b> aujourd’hui</span><em>Entrer en salle d’arme ›</em></button>';
+}
+
+/* ================= Statistiques (01/12, demande de Cairn) : courbes de progression par exercice ================= */
+// Volet Statistiques. 01/12 (Cairn) : il choisit lui-même les stats étudiées (bouton « ⚙ Choisir », choix gardé sur le téléphone).
+// hist = [date, charge max, reps moy., récup moy. (s), volume (kg), force estimée (kg), effort total (s), reps totales]
+var ARME_MESURES = [
+  ['charge', 'Charge', 'kg', 'La charge la plus lourde soulevée à chaque combat.', function (h) { return h[1]; }],
+  ['force', 'Force estimée', 'kg', 'Le poids que tu pourrais soulever une seule fois, estimé à partir de tes séries (formule d’Epley).', function (h) { return h[5] != null ? h[5] : Math.round(h[1] * (1 + h[2] / 30) * 10) / 10; }],
+  ['volume', 'Volume', 'kg', 'Le travail total de l’exercice : reps × kg, toutes séries additionnées.', function (h) { return h[4]; }],
+  ['reps', 'Reps moy.', 'reps', 'Le nombre moyen de répétitions par série.', function (h) { return Math.round(h[2] * 10) / 10; }],
+  ['repsTot', 'Reps totales', 'reps', 'Toutes les répétitions de l’exercice additionnées.', function (h) { return h[7]; }],
+  ['effort', 'Durée d’effort', 's', 'Le temps passé à travailler sur l’exercice, séries additionnées (hors récup).', function (h) { return h[6]; }],
+  ['recup', 'Récup moy.', 's', 'Le temps de récupération moyen entre deux séries.', function (h) { return h[3] ? Math.round(h[3]) : null; }]
+];
+var ARME_CHOIX_DEFAUT = ['charge', 'force', 'volume', 'reps'];
+function armeMesure(id) { return ARME_MESURES.filter(function (x) { return x[0] === id; })[0]; }
+function armeChoix() { var c = (armeLire('arme-stats-choix') || ARME_CHOIX_DEFAUT).filter(armeMesure); return c.length ? c : ARME_CHOIX_DEFAUT.slice(); }
+function armeValeur(h, m) { var v = armeMesure(m)[4](h); return v == null || v === '' || isNaN(v) ? null : +v; }
+function armeVal(v, u) { return u === 's' ? armeT(v) : armeKg(v); }
+function armeAvecU(v, u) { return armeVal(v, u) + (u === 's' ? '' : u ? ' ' + u : ''); }
+function armeCourbe(pts, unite) {
+  var W = 320, H = 130, g = 34, d = 8, hb = 18, n = pts.length, vs = pts.map(function (p) { return p[1]; });
+  var mn = Math.min.apply(null, vs), mx = Math.max.apply(null, vs); if (mx === mn) { mx += 1; mn = Math.max(0, mn - 1); }
+  var X = function (i) { return n > 1 ? g + i * (W - g - d) / (n - 1) : (W + g) / 2; }, Y = function (v) { return d + (1 - (v - mn) / (mx - mn)) * (H - d - hb); };
+  var lig = pts.map(function (p, i) { return X(i).toFixed(1) + ',' + Y(p[1]).toFixed(1); }).join(' ');
+  var dat = function (iso) { return iso.slice(8, 10) + '/' + iso.slice(5, 7); };
+  return '<svg class="ar-courbe" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Courbe de ' + n + ' combats">'
+    + '<line x1="' + g + '" y1="' + Y(mx) + '" x2="' + (W - d) + '" y2="' + Y(mx) + '" class="ar-grille"/><line x1="' + g + '" y1="' + Y(mn) + '" x2="' + (W - d) + '" y2="' + Y(mn) + '" class="ar-grille"/>'
+    + '<text x="' + (g - 5) + '" y="' + (Y(mx) + 4) + '" text-anchor="end">' + armeVal(mx, unite) + '</text><text x="' + (g - 5) + '" y="' + (Y(mn) + 4) + '" text-anchor="end">' + armeVal(mn, unite) + '</text>'
+    + (n > 1 ? '<polyline points="' + lig + '" class="ar-trace"/>' : '')
+    + pts.map(function (p, i) { return '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="' + (i === n - 1 ? 4.5 : 3) + '" class="' + (i === n - 1 ? 'ar-dernier' : 'ar-point') + '"><title>' + dat(p[0]) + ' : ' + armeAvecU(p[1], unite) + '</title></circle>'; }).join('')
+    + '<text x="' + X(0) + '" y="' + (H - 3) + '" text-anchor="' + (n > 1 ? 'start' : 'middle') + '">' + dat(pts[0][0]) + '</text>' + (n > 1 ? '<text x="' + X(n - 1) + '" y="' + (H - 3) + '" text-anchor="end">' + dat(pts[n - 1][0]) + '</text>' : '') + '</svg>';
+}
+function armeStats() {
+  var v = $('v-salle'), A = ARME.data; if (!v || !A) return;
+  var choix = armeChoix(), m = choix.indexOf(ARME.mesure) >= 0 ? ARME.mesure : choix[0], M = armeMesure(m);
+  var html = '<div class="arme"><div class="arme-tete"><div class="arme-titre">📈 Statistiques</div><button class="gris" id="ar-stats-retour">‹ Salle d’arme</button></div>'
+    + '<div class="ar-mesures" role="tablist">' + choix.map(function (id) { var x = armeMesure(id); return '<button role="tab" aria-selected="' + (id === m) + '" class="' + (id === m ? 'actif' : '') + '" data-mesure="' + id + '">' + x[1] + '</button>'; }).join('')
+    + '<button class="ar-choisir' + (ARME.choisir ? ' ouvert' : '') + '" id="ar-choisir" aria-expanded="' + !!ARME.choisir + '">⚙ Choisir</button></div>';
+  if (ARME.choisir) html += '<div class="carte ar-choix"><b>Les stats que tu veux suivre</b><div class="ar-choix-l">' + ARME_MESURES.map(function (x) {
+    var on = choix.indexOf(x[0]) >= 0; return '<button class="' + (on ? 'actif' : '') + '" aria-pressed="' + on + '" data-choix="' + x[0] + '">' + (on ? '✓ ' : '+ ') + x[1] + '</button>'; }).join('') + '</div><span class="doux">Touche pour ajouter ou retirer. Ton choix reste enregistré sur ce téléphone.</span></div>';
+  html += '<p class="aide">' + M[3] + '</p>';
+  var rien = true;
+  A.combats.forEach(function (c) {
+    var cartes = c.exos.map(function (e) {
+      var pts = (e.hist || []).map(function (h) { return [h[0], armeValeur(h, m)]; }).filter(function (p) { return p[1] != null; }), Mx = M;
+      // poids du corps sans lest (charge 0) : la courbe montre les reps, plus parlantes qu'une ligne à 0 kg
+      if (M[2] === 'kg' && pts.length && pts.every(function (p) { return !(p[1] > 0); })) { pts = (e.hist || []).map(function (h) { return [h[0], armeValeur(h, 'reps')]; }); Mx = armeMesure('reps'); }
+      if (!pts.length) return '<div class="carte ar-stat vide-stat"><b>' + esc(e.nom) + '</b><span class="doux">' + (e.hist && e.hist.length ? 'S’affichera dès la prochaine version du script.' : 'Pas encore de combat.') + '</span></div>';
+      rien = false;
+      var u = Mx[2], der = pts[pts.length - 1][1], prem = pts[0][1], ecart = Math.round((der - prem) * 10) / 10;
+      var tend = (Mx !== M ? 'sans lest : reps moyennes · ' : '') + (pts.length < 2 ? '1er combat' : (ecart > 0 ? '▲ +' : ecart < 0 ? '▼ ' : '= ') + (ecart ? armeAvecU(Math.abs(ecart), u) : 'stable') + ' depuis le ' + pts[0][0].slice(8, 10) + '/' + pts[0][0].slice(5, 7));
+      return '<div class="carte ar-stat"><div class="ar-stat-t"><b>' + esc(e.nom) + '</b><span class="ar-stat-v">' + armeAvecU(der, u) + '</span></div><div class="ar-tend ' + (u === 's' ? '' : ecart > 0 ? 'monte' : ecart < 0 ? 'baisse' : '') + '">' + tend + ' · ' + pts.length + ' combat' + (pts.length > 1 ? 's' : '') + '</div>' + armeCourbe(pts, u) + '</div>';
+    }).join('');
+    html += '<div class="ar-stat-combat">⚔ ' + esc(c.nom) + ' <small>' + esc(c.jour) + '</small></div>' + cartes;
+  });
+  if (rien) html += '<p class="aide">Les courbes se dessinent au fil de tes combats.</p>';
+  v.innerHTML = html + '</div>';
+  $('ar-stats-retour').onclick = function () { ARME.stats = false; ARME.choisir = false; vueSalle(); window.scrollTo(0, 0); };
+  $('ar-choisir').onclick = function () { ARME.choisir = !ARME.choisir; armeStats(); };
+  v.querySelectorAll('[data-mesure]').forEach(function (b) { b.onclick = function () { ARME.mesure = b.dataset.mesure; armeStats(); }; });
+  v.querySelectorAll('[data-choix]').forEach(function (b) { b.onclick = function () {
+    var id = b.dataset.choix, c = armeChoix(), i = c.indexOf(id);
+    if (i >= 0) { if (c.length === 1) { toast('Garde au moins une stat'); return; } c.splice(i, 1); } else c = ARME_MESURES.map(function (x) { return x[0]; }).filter(function (x) { return x === id || c.indexOf(x) >= 0; });
+    armeEcrire('arme-stats-choix', c); if (i < 0) ARME.mesure = id; armeStats();
+  }; });
 }
 
 // =================== RITUELS (25/11) : les Rites de l'aube (en tête des quêtes du jour) et les Rituels du crépuscule (en fin) ===================
