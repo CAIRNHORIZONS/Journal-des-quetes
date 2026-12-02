@@ -1247,7 +1247,7 @@ function afficher() {
   try { if (D.aventure) { $('n-aventure').textContent = D.aventure.defis.filter(function (d) { return d.fait && !d.reclame; }).length || ''; vueAventure(); brancherHabitudes($('v-jour')); brancherQuetesJour($('v-jour')); }
     $('v-jour').querySelectorAll('[data-av]').forEach(function (b) { b.onclick = function () { allerVue('aventure'); ongletAventure(b.dataset.av); }; });
     majBandeau(); guidesVues(); } catch (e) { console.error(e); }
-  try { D._gardeLe = isoJ(new Date()); localStorage.setItem('journal-donnees', JSON.stringify(D)); } catch (e) {}
+  try { if (!D._gardeLe) D._gardeLe = isoJ(new Date()); localStorage.setItem('journal-donnees', JSON.stringify(D)); } catch (e) {}
 }
 
 // ---------- Aujourd'hui : le tableau de bord ----------
