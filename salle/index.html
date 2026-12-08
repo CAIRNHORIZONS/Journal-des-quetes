@@ -205,7 +205,14 @@ function armeGroupe(e) {
 }
 function armeDureeTransit(avant, apres) { var base = (ARME.data && ARME.data.transition) || 180; return apres && armeGroupe(avant) !== armeGroupe(apres) ? Math.min(base, ARME_TRANSIT_AUTRE) : base; }
 /** Reps visées pour la série n : la dernière fois +1 au même poids (double progression), sinon le bas de la fourchette. */
-function armeRepsVisees(e, n) { var r = (e.derniere || [])[n]; return r != null && e.poids != null && e.dernierPoids != null && +e.dernierPoids === +e.poids ? Math.min(e.max, Math.max(e.min, r + 1)) : e.min; }
+/** 08/12 (Cairn) : objectif de la série = dernière perf + progression. Charge en priorité (mêmes reps, la charge monte côté script) ;
+ *  abdos : +1 rep (jusqu'au haut de la fourchette) ; poids du corps : +1 rep, sans plafond. */
+function armeRepsVisees(e, n) {
+  var d = e.derniere || [], r = d[n] != null ? d[n] : d[d.length - 1]; if (r == null) return e.min;
+  if (/poids du corps/i.test(e.materiel || '')) return Math.max(e.min, r + 1);
+  if (armeGroupe(e) === 'abdos') return Math.min(e.max, Math.max(e.min, e.poids != null && e.dernierPoids != null && +e.poids > +e.dernierPoids ? e.min : r + 1));
+  return Math.min(e.max, Math.max(e.min, r));
+}
 function armeTexteCharge(p, e) { return !(p > 0) && /poids du corps/i.test(e.materiel || '') ? 'poids du corps, sans lest' : /barre/i.test(e.materiel || '') ? armeKg(p) + ' kg au total = barre 20 kg + ' + armeKg(Math.max(0, (p - 20) / 2)) + ' kg de chaque côté' : esc(e.materiel || '') + ' · ' + armeKg(p) + ' kg'; }
 function armeNbChauffe(e) { return e.chauffe == null ? 1 : +e.chauffe || 0; }
 function armeDureeEchauf(l) { return (l || []).reduce(function (a, x) { return a + (+x.duree || 0); }, 0); }
