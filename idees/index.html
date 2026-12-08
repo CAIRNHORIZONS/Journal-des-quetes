@@ -100,7 +100,11 @@ function appeler(fn, args, ok, ko) {
 // ---------- Brouillon gardé ----------
 var zone = $('texte');
 zone.value = lire('idee-brouillon', '');
-zone.oninput = function () { ecrire('idee-brouillon', zone.value || null); };
+zone.oninput = function () {
+  // 05/12 (boîte à idées l. 48) : une correction au clavier pendant la dictée devient la nouvelle base ; les mots déjà dictés ne reviennent plus
+  if (reco) { var t = zone.value.replace(/\s+$/, ''); base = t ? t + ' ' : ''; deja = nbFinals; }
+  ecrire('idee-brouillon', zone.value || null);
+};
 
 // ---------- File d'attente (bord de bassin sans réseau : l'idée part dès que le réseau revient) ----------
 function file() { try { return JSON.parse(lire('idee-attente', '[]')) || []; } catch (e) { return []; } }
@@ -152,17 +156,18 @@ function afficherListe(l) {
 function chargerListe() { appeler('appPenseBetes', [''], afficherListe, function (e) { $('liste').innerHTML = '<div class="aide">' + echap(e.message) + '</div>'; }); }
 
 // ---------- Dictée ----------
-var Reco = window.SpeechRecognition || window.webkitSpeechRecognition, reco = null, base = '';
+var Reco = window.SpeechRecognition || window.webkitSpeechRecognition, reco = null, base = '', deja = 0, nbFinals = 0; // 05/12 : deja = résultats de dictée déjà intégrés au texte (corrigé à la main)
 function arreterMicro() { if (reco) { try { reco.stop(); } catch (e) {} } }
 function couperMicro() { if (!reco) return; var r = reco; r.onresult = null; r.onerror = null; reco = null; $('micro').classList.remove('on'); $('ecoute').hidden = true; try { r.abort(); } catch (e) {} }
 function lancerMicro() {
   if (!Reco) { zone.focus(); toast('Dictée directe indisponible ici : utilise le micro du clavier'); return; }
   if (reco) { arreterMicro(); return; }
   reco = new Reco(); reco.lang = 'fr-FR'; reco.continuous = true; reco.interimResults = true;
-  base = zone.value.trim(); base = base ? base + ' ' : '';
+  base = zone.value.trim(); base = base ? base + ' ' : ''; deja = 0; nbFinals = 0;
   reco.onresult = function (ev) {
     var fin = '', prov = '';
-    for (var i = 0; i < ev.results.length; i++) { if (ev.results[i].isFinal) fin += ev.results[i][0].transcript; else prov += ev.results[i][0].transcript; }
+    nbFinals = ev.results.length; // tout ce qui est affiché (même provisoire) est déjà dans le texte
+    for (var i = 0; i < ev.results.length; i++) { if (i < deja) continue; if (ev.results[i].isFinal) fin += ev.results[i][0].transcript; else prov += ev.results[i][0].transcript; }
     zone.value = base + fin + prov; ecrire('idee-brouillon', zone.value);
   };
   reco.onerror = function (e) { if (e.error === 'not-allowed') toast('Autorise le micro pour dicter'); };
