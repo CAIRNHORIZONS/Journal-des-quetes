@@ -206,7 +206,7 @@ function armeGroupe(e) {
 function armeDureeTransit(avant, apres) { var base = (ARME.data && ARME.data.transition) || 180; return apres && armeGroupe(avant) !== armeGroupe(apres) ? Math.min(base, ARME_TRANSIT_AUTRE) : base; }
 /** Reps visées pour la série n : la dernière fois +1 au même poids (double progression), sinon le bas de la fourchette. */
 function armeRepsVisees(e, n) { var r = (e.derniere || [])[n]; return r != null && e.poids != null && e.dernierPoids != null && +e.dernierPoids === +e.poids ? Math.min(e.max, Math.max(e.min, r + 1)) : e.min; }
-function armeTexteCharge(p, e) { return !(p > 0) && /poids du corps/i.test(e.materiel || '') ? 'poids du corps, sans lest' : /barre/i.test(e.materiel || '') ? armeKg(p) + ' kg = barre 20 kg + par côté ' + armeDisques(p) : esc(e.materiel || '') + ' · ' + armeKg(p) + ' kg'; }
+function armeTexteCharge(p, e) { return !(p > 0) && /poids du corps/i.test(e.materiel || '') ? 'poids du corps, sans lest' : /barre/i.test(e.materiel || '') ? armeKg(p) + ' kg au total = barre 20 kg + ' + armeKg(Math.max(0, (p - 20) / 2)) + ' kg de chaque côté' : esc(e.materiel || '') + ' · ' + armeKg(p) + ' kg'; }
 function armeNbChauffe(e) { return e.chauffe == null ? 1 : +e.chauffe || 0; }
 function armeDureeEchauf(l) { return (l || []).reduce(function (a, x) { return a + (+x.duree || 0); }, 0); }
 function armeDisques(p) { var r = (p - 20) / 2, out = []; if (!(r > 0)) return 'barre seule'; [20, 10, 5, 2.5, 1.25].forEach(function (d) { while (r >= d - 1e-9) { out.push(armeKg(d)); r -= d; } }); return out.join(' + '); }
