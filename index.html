@@ -1223,7 +1223,7 @@ function diagnostic_() {
     var v = document.querySelector('.vue.actif'), vide = !v || !v.innerText.trim();
     if (!vide && !DIAG_ERR.length) return;
     var r = v ? v.getBoundingClientRect() : null, o = document.querySelector('.rituel-ecran'), info = [
-      'Version appli : v65', 'Vue : ' + VUE + ' / section active : ' + (v ? v.id : 'aucune'), 'Texte de la page : ' + (v ? v.innerText.trim().length : 0) + ' car. · html ' + (v ? v.innerHTML.length : 0),
+      'Version appli : v73', 'Vue : ' + VUE + ' / section active : ' + (v ? v.id : 'aucune'), 'Texte de la page : ' + (v ? v.innerText.trim().length : 0) + ' car. · html ' + (v ? v.innerHTML.length : 0),
       'Taille : ' + (r ? Math.round(r.width) + '×' + Math.round(r.height) : '?') + ' · classes : ' + document.documentElement.className, 'Rituel ouvert : ' + (o ? 'oui (' + o.dataset.m + ')' : 'non'),
       'Données : ' + (D ? Object.keys(D).join(', ') : 'aucune') + (D && D.jour ? '' : ' · jour absent'), 'Erreurs : ' + (DIAG_ERR.length ? DIAG_ERR.slice(-5).join(' | ') : 'aucune')];
     var b = document.getElementById('diag') || document.createElement('div'); b.id = 'diag';
@@ -2113,7 +2113,7 @@ function etatRenommee() {
   var somme = function (a) { return a.reduce(function (s, x) { return s + x; }, 0); };
   var complets = j.slice(0, -1), auj = j[j.length - 1] || 0;
   var moyA = somme(complets.slice(-N)) / N, moyB = (somme(complets.slice(-(N - 1))) + auj) / N, moy = Math.max(moyA, moyB);
-  var n = 1 + Math.floor(moy / P);
+  var n = 1 + Math.floor(moy / P); if (!isFinite(n) || n < 0) n = 0;
   // XP à valider aujourd'hui pour tenir / gagner un niveau (avec les N−1 jours précédents)
   var base = somme(complets.slice(-(N - 1)));
   var tenir = Math.max(0, (n - 1) * P * N - base), monter = Math.max(0, n * P * N - base);
