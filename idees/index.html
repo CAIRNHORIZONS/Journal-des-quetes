@@ -38,6 +38,8 @@ textarea::placeholder{color:var(--doux);font-style:italic}
 .deposer:active{transform:translateY(2px);box-shadow:0 1px 0 #3b0c08}
 .deposer:disabled{opacity:.6}
 .attente{font-size:15px;color:var(--sang);text-align:center}
+.attente small{display:block;color:var(--doux);font-size:13px;margin-top:2px}
+.attente button{margin-top:6px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--filet);background:transparent;color:var(--encre);font:600 15px "EB Garamond",serif}
 details{border-top:1px solid var(--filet);padding-top:8px}
 summary{font:500 16px Cinzel,serif;color:var(--doux);cursor:pointer;min-height:36px;display:flex;align-items:center}
 .idee{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px dotted var(--filet)}
@@ -53,7 +55,7 @@ summary{font:500 16px Cinzel,serif;color:var(--doux);cursor:pointer;min-height:3
 .cle input{font:18px "EB Garamond",serif;padding:10px;border:1px solid var(--filet);border-radius:8px;background:var(--velin);color:var(--encre)}
 .cle button{min-height:48px;border-radius:10px;border:0;background:var(--sang);color:#f6ebcf;font:700 16px Cinzel,serif}
 /* 27/11 : fenêtre réduite (vue contextuelle Samsung, écran partagé) : seulement le texte, le micro et « Déposer » */
-@media (max-height:520px),(max-width:300px){h1,details,.attente{display:none}main{padding:6px;gap:6px}textarea{min-height:0;height:calc(100vh - 92px);font-size:17px}.micro,.deposer{min-height:52px}.micro{width:64px;font-size:24px}.deposer{font-size:15px}}
+@media (max-height:520px),(max-width:300px){h1,details,.attente small,.attente button{display:none}.attente{font-size:13px}main{padding:6px;gap:6px}textarea{min-height:0;height:calc(100vh - 92px);font-size:17px}.micro,.deposer{min-height:52px}.micro{width:64px;font-size:24px}.deposer{font-size:15px}}
 </style>
 </head>
 <body>
@@ -90,11 +92,25 @@ var CLE = (function () {
   return lire('cle-quetes', '');
 })();
 
+// 09/12 : on distingue « pas de réseau » (rien n'arrive) et « le script répond mal » (page d'erreur Google au lieu de données) :
+// avant, les deux s'affichaient « en attente de réseau » et 17 idées sont restées bloquées sans qu'on sache pourquoi.
+var derniereErreur = '';
 function appeler(fn, args, ok, ko) {
   fetch(API, { method: 'POST', body: JSON.stringify({ action: 'app', fn: fn, args: [CLE].concat(args) }) })
-    .then(function (r) { return r.json(); })
-    .then(function (d) { if (d.ok) ok(d.r); else ko(new Error(d.erreur || 'Erreur'), true); })
-    .catch(function () { ko(new Error('Pas de réseau'), false); });
+    .then(function (r) {
+      return r.text().then(function (t) {
+        var d; try { d = JSON.parse(t); } catch (e) {
+          var titre = (t.match(/<title>([^<]*)<\/title>/i) || [])[1] || t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
+          throw { serveur: true, message: 'Le script Google ne répond pas correctement (' + r.status + (titre ? ' : ' + titre : '') + ')' };
+        }
+        return d;
+      });
+    })
+    .then(function (d) { derniereErreur = ''; if (d.ok) ok(d.r); else { derniereErreur = d.erreur || 'Erreur'; ko(new Error(derniereErreur), true); } })
+    .catch(function (e) {
+      if (e && e.serveur) { derniereErreur = e.message; ko(new Error(e.message), 'script'); }
+      else { derniereErreur = navigator.onLine === false ? 'Pas de réseau' : 'Le script Google est injoignable'; ko(new Error(derniereErreur), false); }
+    });
 }
 
 // ---------- Brouillon gardé ----------
@@ -108,7 +124,21 @@ zone.oninput = function () {
 
 // ---------- File d'attente (bord de bassin sans réseau : l'idée part dès que le réseau revient) ----------
 function file() { try { return JSON.parse(lire('idee-attente', '[]')) || []; } catch (e) { return []; } }
-function majAttente() { var n = file().length; $('attente').hidden = !n; $('attente').textContent = n ? '⏳ ' + n + ' idée' + (n > 1 ? 's' : '') + ' en attente de réseau : elle' + (n > 1 ? 's partiront' : ' partira') + ' toute' + (n > 1 ? 's' : '') + ' seule' + (n > 1 ? 's' : '') + '.' : ''; }
+function majAttente() {
+  var n = file().length, z = $('attente'); z.hidden = !n; if (!n) { z.innerHTML = ''; return; }
+  var s = n > 1 ? 's' : '';
+  z.innerHTML = '⏳ ' + n + ' idée' + s + ' gardée' + s + ' sur le téléphone, pas encore envoyée' + s + '.'
+    + (derniereErreur ? '<small>Raison : ' + echap(derniereErreur) + '</small>' : '<small>Elle' + s + ' partira' + (n > 1 ? 'nt' : '') + ' toute' + s + ' seule' + s + '.</small>')
+    + '<button id="reessayer">🔁 Réessayer</button> <button id="copier">📋 Copier</button>';
+  $('reessayer').onclick = function () { toast('Envoi en cours…'); viderFile(); };
+  $('copier').onclick = copierFile;
+}
+// Filet de sécurité : copier toutes les idées en attente (pour les coller à Claude si l'envoi reste bloqué). Rien n'est effacé.
+function copierFile() {
+  var t = file().map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n\n');
+  function secours() { var a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e) {} a.remove(); toast('📋 Idées copiées : colle-les à Claude'); }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast('📋 Idées copiées : colle-les à Claude'); }, secours); else secours();
+}
 var envoiEnCours = false;
 function viderFile() {
   var f = file(); if (!f.length || envoiEnCours || !CLE) { majAttente(); return; }
@@ -118,7 +148,7 @@ function viderFile() {
     afficherListe(l); majAttente(); if (r.length) viderFile();
   }, function (e, serveur) {
     envoiEnCours = false; majAttente();
-    if (serveur) { toast('⚠️ ' + e.message); if (/Accès réservé/.test(e.message)) { ecrire('cle-quetes', null); demanderCle(); } }
+    if (serveur) { toast('⚠️ ' + e.message); if (serveur === true && /Accès réservé/.test(e.message)) { ecrire('cle-quetes', null); demanderCle(); } }
   });
 }
 window.addEventListener('online', viderFile);
