@@ -1223,7 +1223,7 @@ function diagnostic_() {
     var v = document.querySelector('.vue.actif'), vide = !v || !v.innerText.trim();
     if (!vide && !DIAG_ERR.length) return;
     var r = v ? v.getBoundingClientRect() : null, o = document.querySelector('.rituel-ecran'), info = [
-      'Version appli : v73', 'Vue : ' + VUE + ' / section active : ' + (v ? v.id : 'aucune'), 'Texte de la page : ' + (v ? v.innerText.trim().length : 0) + ' car. · html ' + (v ? v.innerHTML.length : 0),
+      'Version appli : v74', 'Vue : ' + VUE + ' / section active : ' + (v ? v.id : 'aucune'), 'Texte de la page : ' + (v ? v.innerText.trim().length : 0) + ' car. · html ' + (v ? v.innerHTML.length : 0),
       'Taille : ' + (r ? Math.round(r.width) + '×' + Math.round(r.height) : '?') + ' · classes : ' + document.documentElement.className, 'Rituel ouvert : ' + (o ? 'oui (' + o.dataset.m + ')' : 'non'),
       'Données : ' + (D ? Object.keys(D).join(', ') : 'aucune') + (D && D.jour ? '' : ' · jour absent'), 'Erreurs : ' + (DIAG_ERR.length ? DIAG_ERR.slice(-5).join(' | ') : 'aucune')];
     var b = document.getElementById('diag') || document.createElement('div'); b.id = 'diag';
@@ -1344,6 +1344,10 @@ function vueTableau() {
   v.querySelectorAll('[data-facture]').forEach(function (b) {
     b.onclick = function () { b.disabled = true; b.textContent = 'Préparation…'; var f = b.dataset.facture.split('|');
       appel('appBrouillonFacture', [f[0], f[1]], function (r) { toast(r.msg); setTimeout(charger, 800); }, function () { b.disabled = false; b.textContent = 'Préparer le brouillon dans Qonto'; }); };
+  });
+  v.querySelectorAll('[data-r1]').forEach(function (b) {
+    b.onclick = function () { b.disabled = true; b.textContent = 'Préparation…';
+      appel('appMailR1', [b.dataset.r1], function (r) { toast(r.msg); setTimeout(charger, 800); }, function () { b.disabled = false; b.textContent = 'Préparer le mail'; }); };
   });
   v.querySelectorAll('[data-rel]').forEach(function (b) {
     b.onclick = function () { b.disabled = true; b.textContent = '…'; appel('appRelancer', [b.dataset.rel], function (msg) { toast(msg); charger(); }); };
@@ -3393,6 +3397,8 @@ function vueTresor(A) {
     + qonto
     + bloc(P.tresor, 'Trésor de l’Empire', '🏛️', 'tresor', 'Cairn Horizons · ce qui est facturé')
     + carteFactures_(A.factures)
+    + carteR1_(A.r1)
+    + carteStatsMN_(A.statsMN)
     + (P.rubis ? '<div class="poche rubis"><div class="po-tete"><span class="po-ico">' + ICONE_RUBIS.replace('width="14" height="14"', 'width="26" height="26"') + '</span><span><b>Rubis</b><small>Piscine du campus · 1 rubis par euro net · à dépenser en boutique comme l’or</small></span></div><div class="po-mois"><b>' + (A.rubis !== undefined ? A.rubis : P.rubis.total) + '</b><span>à dépenser · ' + P.rubis.mois + ' gagnés ce mois-ci · ' + P.rubis.total + ' depuis le 1/11</span></div></div>' : '')
     + (P.gemmes && P.gemmes.total ? '<div class="poche gemmes"><div class="po-tete"><span class="po-ico">💎</span><span><b>Gemmes du conseiller</b><small>600 par premier rendez-vous (R1) accompli</small></span></div><div class="po-mois"><b>' + P.gemmes.total + '</b><span>' + P.gemmes.r1 + ' R1 accompli' + (P.gemmes.r1 > 1 ? 's' : '') + '</span></div></div>' : '')
     + (P.derniers.length ? '<div class="carte"><div class="ch-titre">📜 Dernières quêtes validées</div>' + P.derniers.map(function (d) { return '<div class="serie"><span>' + esc(d.date) + ' · ' + esc(d.libelle) + '</span><b>' + (d.poche === 'Bourse' ? '👛 ' : '🏛️ ') + eur(d.montant).replace(' €', d.paye ? ' €' : ' écus') + '</b></div>'; }).join('') + '</div>' : '')
@@ -3400,6 +3406,23 @@ function vueTresor(A) {
 }
 
 // ---------- 🧾 Factures du mois (01/12) : aperçu du brouillon Qonto des clients réguliers ----------
+// 10/12 : R1 à venir (agenda Prodémial) → brouillon Gmail du mail de confirmation (modèle v2 validé par Cairn)
+// 10/12 : cours réservés en ligne par maître-nageur (équité, suivi des clients)
+function carteStatsMN_(L) {
+  if (!L || L.length < 2) return '';
+  return '<div class="carte factures"><div class="ch-titre">🏊 Cours par maître-nageur</div>' + L.map(function (m) {
+    return '<div class="serie"><span><b style="color:' + esc(m.couleur) + '">●</b> <b>' + esc(m.prenom) + '</b> · ' + m.clients + ' client' + (m.clients > 1 ? 's' : '') + ' suivi' + (m.clients > 1 ? 's' : '')
+      + (m.nouveaux ? ' · ' + m.nouveaux + ' nouveau' + (m.nouveaux > 1 ? 'x' : '') : '') + (m.annules ? ' · ' + m.annules + ' annulé' + (m.annules > 1 ? 's' : '') : '') + ' · ' + m.avenir + ' à venir (30 j)</span>'
+      + '<b>' + m.mois + ' ce mois (' + m.part + ' %)</b></div>';
+  }).join('') + '<div class="aide" style="padding:6px 12px 10px">Réservations en ligne seulement (pas les cours posés par SMS). Clients suivis : 90 derniers jours.</div></div>';
+}
+function carteR1_(L) {
+  if (!L || !L.length) return '';
+  return '<div class="carte factures"><div class="ch-titre">✉️ Mails R1 à préparer</div>' + L.map(function (r) {
+    return '<div class="serie"><span><b>' + esc(r.qui) + '</b> · ' + esc(r.quand) + (r.lieu ? '' : ' · <i>lieu manquant</i>') + (r.mail ? '' : ' · <i>e-mail manquant</i>') + '</span>'
+      + (r.fait ? '<b>✅ ' + esc(r.fait) + '</b>' : '<button class="vert" data-r1="' + esc(r.id) + '">Préparer le mail</button>') + '</div>';
+  }).join('') + '<div class="aide" style="padding:6px 12px 10px">Brouillon dans Gmail (depuis contact@cairnhorizons.fr) : relis-le, puis envoie-le.</div></div>';
+}
 function carteFactures_(F) {
   if (!F || !F.length) return '';
   return '<div class="carte factures"><div class="ch-titre">🧾 Factures du mois</div>' + F.map(function (f) {
