@@ -168,7 +168,10 @@ function demanderCle() {
 // rappel de la dernière performance, mode « gros chiffres », courbes de progression dans le bilan.
 // Demande de Cairn (27/11) : échauffement général guidé en début de combat (étapes chronométrées, un coup sourd à chaque étape),
 // puis une série d'échauffement légère (5 reps à 70 %, demande de Cairn du 01/12) avant chaque exercice, hors progression.
-var ARME_RECUP_CHAUFFE = 60, ARME_REPS_CHAUFFE = 5; // 01/12 (Cairn) : 5 reps à 70 %
+var ARME_RECUP_CHAUFFE = 60, ARME_REPS_CHAUFFE = 5; // 01/12 (Cairn) : 5 reps
+// 11/12 (Cairn, idée 99) : chauffe en PYRAMIDE montante : 3 paliers de 5 reps à 50, 70 puis 85 % de la charge de travail,
+// enchaînés sans récupération (on ne redescend pas), puis 90 s pour charger la barre de travail.
+var ARME_PYRAMIDE = { 1: [0.7], 2: [0.6, 0.85], 3: [0.5, 0.7, 0.85] };
 var ARME_RECUP_RECHARGE = 90; // 08/12 (Cairn, idée 52) : après la dernière série de chauffe, le temps de recharger la barre
 var ARME_TRANSIT_AUTRE = 120; // 08/12 (Cairn, idée 55) : 2 min (au lieu de 3) quand on change de groupe musculaire
 var ARME = { data: null, c: null, timer: null, verrou: null, ac: null, chargement: false };
@@ -214,7 +217,10 @@ function armeRepsVisees(e, n) {
   return Math.min(e.max, Math.max(e.min, r));
 }
 function armeTexteCharge(p, e) { return !(p > 0) && /poids du corps/i.test(e.materiel || '') ? 'poids du corps, sans lest' : /barre/i.test(e.materiel || '') ? armeKg(p) + ' kg au total = barre 20 kg + ' + armeKg(Math.max(0, (p - 20) / 2)) + ' kg de chaque côté' : esc(e.materiel || '') + ' · ' + armeKg(p) + ' kg'; }
-function armeNbChauffe(e) { return e.chauffe == null ? 1 : +e.chauffe || 0; }
+/** Nombre de paliers de chauffe : colonne « Échauff. » (vide ou 1 = pyramide de 3 paliers, 2 = 2 paliers, 0 = aucune).
+ *  Poids du corps ou calibrage (pas de charge connue) : une seule série légère. */
+function armeNbChauffe(e) { var n = e.chauffe == null ? 1 : +e.chauffe || 0; if (!n) return 0;
+  if (e.poids == null || e.poids === '' || /poids du corps/i.test(e.materiel || '')) return 1; return n === 1 ? 3 : Math.min(3, n); }
 function armeDureeEchauf(l) { return (l || []).reduce(function (a, x) { return a + (+x.duree || 0); }, 0); }
 function armeDisques(p) { var r = (p - 20) / 2, out = []; if (!(r > 0)) return 'barre seule'; [20, 10, 5, 2.5, 1.25].forEach(function (d) { while (r >= d - 1e-9) { out.push(armeKg(d)); r -= d; } }); return out.join(' + '); }
 
@@ -242,7 +248,7 @@ function vueSalle() {
   });
   html += '<button class="carte arme-stats-go" id="arme-stats">📈 <b>Statistiques</b><em>courbes de progression par exercice ›</em></button>';
   if (A.derniers && A.derniers.length) html += '<div class="carte"><div class="ch-titre">📜 Derniers combats</div>' + A.derniers.slice(0, 6).map(function (d) { return '<div class="arme-ligne"><span>' + esc(d.date.split('-').reverse().join('/')) + ' · ' + esc(d.combat) + '</span><small>' + armeT(d.duree) + ' dont ' + armeT(d.effort) + ' d’effort</small></div>'; }).join('') + '</div>';
-  html += '<p class="aide">Le programme se modifie dans la to-do list, onglet « Salle d’arme » (colonne « Échauff. » : 0, 1 ou 2 séries d’échauffement) ; l’échauffement général dans l’onglet « Salle d’arme – échauffement ». Un poids vide = séance de calibrage.</p></div>';
+  html += '<p class="aide">Le programme se modifie dans la to-do list, onglet « Salle d’arme » (colonne « Échauff. » : vide = pyramide de 3 paliers à 50 / 70 / 85 %, 2 = 2 paliers, 0 = aucune) ; l’échauffement général dans l’onglet « Salle d’arme – échauffement ». Un poids vide = séance de calibrage.</p></div>';
   v.innerHTML = html;
   v.querySelectorAll('.arme-go').forEach(function (b) { b.onclick = function () { armeNouveau(b.dataset.combat); }; });
   if ($('arme-stats')) $('arme-stats').onclick = function () { ARME.stats = true; armeStats(); window.scrollTo(0, 0); };
@@ -343,7 +349,8 @@ function armeCharge(n) {
   var plan = e.series + (e.series > 1 ? ' séries × ' : ' série × ') + armeRepsVisees(e, 0) + ' reps' + (armeParPaire(e) ? ' (gauche puis droite)' : '');
   $('ar-exo').textContent = 'Prochain : ' + e.nom; armeVisible('ar-charge', true);
   $('ar-charge').innerHTML = p === '' ? '<b>À PRÉPARER</b><br>' + esc(e.materiel || 'le matériel') + ' · poids à choisir (calibrage) · ' + plan
-    : chauffe && pc !== '' && pc !== 0 ? '<b>À CHARGER POUR L’ÉCHAUFFEMENT</b><br>' + armeTexteCharge(pc, e) + ' · ' + ARME_REPS_CHAUFFE + ' reps<br><span class="doux">Puis travail : ' + armeKg(p) + ' kg · ' + plan + '</span>'
+    : chauffe && pc !== '' && pc !== 0 ? '<b>À CHARGER POUR L’ÉCHAUFFEMENT</b><br>' + armeTexteCharge(pc, e) + ' · ' + ARME_REPS_CHAUFFE + ' reps'
+      + (armeNbChauffe(e) - (it.chauffe || []).length > 1 ? '<br>Pyramide sans récup : ' + (ARME_PYRAMIDE[armeNbChauffe(e)] || []).map(function (x, k) { return armeKg(armePoidsChauffe(e, it, k)); }).join(' → ') + ' kg' : '') + '<br><span class="doux">Puis travail : ' + armeKg(p) + ' kg · ' + plan + '</span>'
     : '<b>' + (/barre/i.test(e.materiel || '') ? 'À CHARGER' : 'À PRÉPARER') + '</b><br>' + armeTexteCharge(p, e) + '<br><span class="doux">' + plan + '</span>';
 }
 function armeDerniere() {
@@ -351,11 +358,12 @@ function armeDerniere() {
   armeVisible('ar-derniere', true);
   $('ar-derniere').innerHTML = '<span>La dernière fois :</span>' + e.derniere.map(function (r, k) { return '<b class="' + (k === c.s ? 'ici' : '') + '">' + (r == null ? '–' : r) + '</b>'; }).join('') + (e.dernierPoids != null ? '<span>à ' + armeKg(e.dernierPoids) + ' kg</span>' : '');
 }
-/** Charge de la série d'échauffement : 70 % (Cairn, 01/12) arrondi au pas (barre : 20 kg minimum ; poids du corps : sans lest). */
-function armePoidsChauffe(e, it) {
+/** Charge du palier k de la pyramide de chauffe (11/12 : 50 / 70 / 85 %), arrondie au pas (barre : 20 kg minimum ; poids du corps : sans lest). */
+function armePoidsChauffe(e, it, k) {
   var p = armePoidsPrevu(e, it); if (p === '' || p == null) return '';
   if (/poids du corps/i.test(e.materiel || '')) return 0;
-  var pas = e.pas || 2.5, w = Math.round(p * 0.7 / pas) * pas; return /barre/i.test(e.materiel || '') ? Math.max(20, w) : w;
+  var pc = ARME_PYRAMIDE[armeNbChauffe(e)] || [0.7]; if (k == null) k = (it && it.chauffe || []).length; k = Math.max(0, Math.min(pc.length - 1, k));
+  var pas = e.pas || 2.5, w = Math.round(p * pc[k] / pas) * pas; return /barre/i.test(e.materiel || '') ? Math.max(20, w) : w;
 }
 function armeLancerEffort() {
   var c = ARME.c, e = armeEx(), it = armeIt(); c.phase = 'effort'; c.t0 = Date.now(); c.pause = null; c.reprise = false;
@@ -363,9 +371,10 @@ function armeLancerEffort() {
   armeVisible('ar-charge', false); $('ar-temps').classList.remove('compte'); $('ar-exo').textContent = e.nom;
   if (c.ch) {
     var pc = armePoidsChauffe(e, it);
-    armePhase('Série d’échauffement', '--ar-ok');
-    $('ar-info').textContent = 'Échauffement ' + (it.chauffe.length + 1) + ' / ' + armeNbChauffe(e) + ' · ' + ARME_REPS_CHAUFFE + ' reps légères' + (pc === '' ? ' (charge facile)' : pc === 0 ? ' sans lest' : ' à ~' + armeKg(pc) + ' kg');
-    $('ar-finexo').textContent = 'Passer la série d’échauffement'; $('ar-aide').textContent = 'Geste propre et rapide, loin de l’échec : elle ne compte pas dans la progression.';
+    var nbc = armeNbChauffe(e), suite = it.chauffe.length < nbc - 1 ? armePoidsChauffe(e, it, it.chauffe.length + 1) : null;
+    armePhase(nbc > 1 ? 'Pyramide d’échauffement' : 'Série d’échauffement', '--ar-ok');
+    $('ar-info').textContent = (nbc > 1 ? 'Palier ' : 'Échauffement ') + (it.chauffe.length + 1) + ' / ' + nbc + ' · ' + ARME_REPS_CHAUFFE + ' reps' + (pc === '' ? ' légères (charge facile)' : pc === 0 ? ' sans lest' : ' · ' + armeTexteCharge(pc, e));
+    $('ar-finexo').textContent = 'Passer l’échauffement'; $('ar-aide').textContent = suite != null && suite !== '' ? 'Sans récup : ensuite ' + armeKg(suite) + ' kg. Hors progression.' : 'Geste propre et rapide, loin de l’échec : hors progression.';
     armeVisible('ar-derniere', false);
   } else {
     armePhase('Effort', '--ar-effort');
@@ -402,6 +411,7 @@ function armeFinEffort() {
   if (c.ch) { // série d'échauffement : courte récup, pas de saisie, hors progression
     c.totW += effort; it.chauffe.push({ effort: effort, poids: armePoidsChauffe(e, it) });
     var encore = it.chauffe.length < armeNbChauffe(e), p = armePoidsPrevu(e, it);
+    if (encore && armeNbChauffe(e) > 1) { armeCoup(); armeLancerEffort(); return; } // 11/12 : pyramide = paliers enchaînés sans récup
     c.phase = 'recup'; c.duree = (encore ? ARME_RECUP_CHAUFFE : ARME_RECUP_RECHARGE) / armeDemo(); c.t0 = Date.now(); c.fin = c.t0 + c.duree * 1000; c.top = null;
     armePhase('Récupération', '--ar-recup'); $('ar-tlib').textContent = 'avant la reprise';
     $('ar-info').textContent = encore ? 'Ensuite : série d’échauffement ' + (it.chauffe.length + 1) : 'Ensuite : série 1 / ' + e.series + ' · ' + armeRepsVisees(e, 0) + ' reps' + (p !== '' ? ' à ' + armeKg(p) + ' kg' : ' (calibrage)');
