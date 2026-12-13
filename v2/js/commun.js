@@ -137,3 +137,27 @@ V2.demanderReport = function (titre, quand) {
       V2.$('report-non').onclick = V2.fermerFeuille;
     });
 };
+
+// Le hamster dans sa roue de bois (repris de la V1, demandé par Cairn le 13/12) : pendant chaque chargement.
+V2.HAMSTER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">'
+  + '<path d="M60 60 L32 114 M60 60 L88 114" stroke="#6b4423" stroke-width="7" stroke-linecap="round"/><rect x="22" y="110" width="76" height="7" rx="3" fill="#5a3a1c"/>'
+  + '<g><animateTransform attributeName="transform" type="rotate" from="0 60 60" to="360 60 60" dur="1.4s" repeatCount="indefinite"/>'
+  + '<circle cx="60" cy="60" r="50" fill="none" stroke="#8a5a2b" stroke-width="7"/><circle cx="60" cy="60" r="50" fill="none" stroke="#c08850" stroke-width="2"/>'
+  + '<circle cx="60" cy="60" r="44" fill="none" stroke="#a0703c" stroke-width="5" stroke-dasharray="3 6"/>'
+  + '<path d="M60 12 V108 M12 60 H108 M26 26 L94 94 M94 26 L26 94" stroke="#a0703c" stroke-width="2.5"/></g>'
+  + '<circle cx="60" cy="60" r="6" fill="#5a3a1c"/><circle cx="60" cy="60" r="2.5" fill="#d9a35b"/>'
+  + '<g><animateTransform attributeName="transform" type="translate" values="0 0;0 -2.5;0 0" dur="0.28s" repeatCount="indefinite"/>'
+  + '<path d="M38 92 q-6 -1 -8 -6" stroke="#c98b4a" stroke-width="3" fill="none" stroke-linecap="round"/>'
+  + '<ellipse cx="54" cy="88" rx="18" ry="11" fill="#d99a52"/><ellipse cx="56" cy="92" rx="11" ry="5" fill="#f6dcae"/>'
+  + '<circle cx="71" cy="83" r="9" fill="#d99a52"/><circle cx="67" cy="75" r="3.6" fill="#e9b27a" stroke="#b87a3c" stroke-width="1"/>'
+  + '<circle cx="74" cy="81" r="1.8" fill="#1b1209"/><circle cx="79.5" cy="85" r="1.8" fill="#e58a9a"/><path d="M72 87 q3 2 6 0" stroke="#f6dcae" stroke-width="2" fill="none"/>'
+  + '<g stroke="#b87a3c" stroke-width="3.2" stroke-linecap="round">'
+  + '<path d="M46 97 l-4 5"><animateTransform attributeName="transform" type="rotate" values="-25 46 97;25 46 97;-25 46 97" dur="0.28s" repeatCount="indefinite"/></path>'
+  + '<path d="M64 96 l3 6"><animateTransform attributeName="transform" type="rotate" values="25 64 96;-25 64 96;25 64 96" dur="0.28s" repeatCount="indefinite"/></path></g></g></svg>';
+(function () {
+  var url = 'url("data:image/svg+xml,' + encodeURIComponent(V2.HAMSTER_SVG) + '")';
+  var st = document.createElement('style');
+  st.textContent = '.chargement::before{content:"";display:block;width:110px;height:110px;margin:0 auto 10px;background:' + url + ' center/contain no-repeat}'
+    + '#b-rafraichir:disabled{font-size:0!important;color:transparent!important;opacity:1!important;background-image:' + url + '!important;background-position:center!important;background-size:30px!important;background-repeat:no-repeat!important}';
+  document.head.appendChild(st);
+})();
