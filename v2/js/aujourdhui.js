@@ -1,0 +1,112 @@
+// Journal V2 · écran 1 « Aujourd'hui » : naviguer à vue.
+// Rituel de l'Aube (jusqu'à 10 h) ou du Crépuscule (dès 21 h) en bandeau ; quêtes du jour ; demain en bref ; table rase.
+'use strict';
+V2.vues.jour = (function () {
+  var esc = V2.esc;
+
+  function ritueldu(D) {
+    var h = new Date().getHours(), moment = h < 10 ? 'Aube' : h >= 21 ? 'Crépuscule' : '';
+    if (!moment) return null;
+    var av = D.aventure || {}, auj = V2.iso(V2.aujourdhui()), coches = av.coches || {};
+    var missions = (av.habitudes || []).filter(function (x) { return x.moment === moment; }).map(function (x) {
+      return { nom: x.nom, icone: x.icone || '✦', faite: (coches[x.nom] || []).indexOf(auj) !== -1 };
+    });
+    if (!missions.length) return null;
+    return { moment: moment, missions: missions, complet: missions.every(function (m) { return m.faite; }) };
+  }
+
+  function quetesDuJour(D) {
+    var auj = V2.iso(V2.aujourdhui());
+    var ev = ((D.aventure || {}).quetes || []).filter(function (q) { return q.jour === auj; }).map(function (q) {
+      return { genre: 'ev', cle: q.cle, titre: q.titre, debut: q.debut, fin: q.fin, lieu: q.lieu, montant: q.montant, fait: !!q.fait,
+        auto: q.type === 'campus', chap: q.type === 'rdv' || /^R\d/.test(q.titre) ? 'observatoire' : /campus|cours|sentinelle|elsport|aquamira/.test(q.type) ? 'oceane' : 'chimeres' };
+    });
+    var ta = (D.taches || []).filter(function (t) { return t.echeanceIso === auj && !t.aVenir; }).map(function (t) {
+      return { genre: 'tache', n: t.n, titre: t.tache, notes: t.notes, debut: '', chap: V2.chapitreDe(t.section), fait: !!t.fait };
+    });
+    return ev.concat(ta).sort(function (a, b) { return (a.debut || '99') < (b.debut || '99') ? -1 : 1; });
+  }
+
+  function ligne(q, grise) {
+    var detail = [q.debut ? q.debut + (q.fin ? '–' + q.fin : '') : (q.genre === 'tache' ? 'à poser dans l’agenda' : 'toute la journée'), q.lieu].filter(Boolean).join(' · ');
+    return '<div class="ligne c-' + q.chap + (q.fait ? ' faite' : '') + (grise ? ' grise' : '') + '" data-id="' + esc(q.genre === 'ev' ? q.cle : q.n) + '">' +
+      '<div class="ligne-fond"><span class="g">⟶ Reporter</span><span class="d">Supprimer ✕</span></div>' +
+      '<div class="ligne-corps"><span class="heure">' + esc(q.debut || '·') + '</span>' +
+      '<div class="ligne-texte"><div class="ligne-titre">' + esc(q.titre) + '</div><div class="ligne-detail">' + esc(detail) +
+      (q.auto ? ' · compté tout seul' : '') + '</div></div>' +
+      (q.montant ? '<span class="montant">' + V2.euros(q.montant) + '</span>' : '') +
+      (q.auto ? '' : '<button class="coche' + (q.fait ? ' faite' : '') + '" aria-label="Valider"></button>') + '</div></div>';
+  }
+
+  function afficher(D) {
+    var el = V2.$('v-jour'), r = ritueldu(D), quetes = quetesDuJour(D), grise = !!(r && !r.complet);
+    var demain = ((D.jour || {}).agenda || []).filter(function (a) { return a.jour === 'dem'; });
+    var retard = (D.taches || []).filter(function (t) { return t.retard; });
+    var h = '';
+    if (r) {
+      h += '<div class="rituel"><h2>' + (r.moment === 'Aube' ? '☀ Rituel de l’Aube' : '☾ Rituel du Crépuscule') +
+        (r.complet ? ' · accompli' : ' · à remplir avant le reste') + '</h2>' +
+        r.missions.map(function (m) { return '<button class="mini' + (m.faite ? ' faite' : '') + '" data-mission="' + esc(m.nom) + '" title="' + esc(m.nom) + '">' + esc(m.icone) + '</button>'; }).join('') + '</div>';
+    }
+    h += '<div class="colonnes"><div>';
+    h += '<div class="carte"><h2 class="titre-section">Quêtes du jour <small>' + quetes.filter(function (q) { return q.fait; }).length + ' / ' + quetes.length + '</small></h2>' +
+      (quetes.length ? quetes.map(function (q) { return ligne(q, grise); }).join('') : '<p class="vide">Rien de prévu dans l’agenda aujourd’hui.</p>') + '</div>';
+    h += '</div><div>';
+    h += '<div class="carte"><h2 class="titre-section">Demain</h2>' + (demain.length ? '<table class="table-simple">' + demain.map(function (a) {
+      return '<tr><td>' + esc(a.journee ? '·' : a.debut) + '</td><td style="text-align:left">' + esc(a.titre) + '</td></tr>';
+    }).join('') + '</table>' : '<p class="vide">Rien dans l’agenda.</p>') + '</div>';
+    h += '<div class="carte"><h2 class="titre-section">Table rase <small>' + retard.length + ' en retard</small></h2>' +
+      (retard.length ? '<p class="discret">' + retard.slice(0, 4).map(function (t) { return esc(t.tache); }).join(' · ') + (retard.length > 4 ? '…' : '') + '</p>' +
+        '<div class="actions"><button class="bouton plein" id="b-table-rase">Faire table rase</button></div>'
+        : '<p class="vide">Aucune tâche en retard.</p>') + '</div>';
+    h += '</div></div>';
+    el.innerHTML = h;
+    brancher(D, el, quetes);
+  }
+
+  function brancher(D, el, quetes) {
+    el.querySelectorAll('[data-mission]').forEach(function (b) {
+      b.onclick = function () {
+        var nom = b.dataset.mission, auj = V2.iso(V2.aujourdhui()), av = D.aventure, faite = b.classList.contains('faite');
+        av.coches = av.coches || {}; var l = av.coches[nom] = av.coches[nom] || [];
+        if (faite) l.splice(l.indexOf(auj), 1); else { l.push(auj); V2.son('valider'); }
+        V2.ecrire('appCocherHabitude', [nom, auj, !faite], faite ? 'mission décochée' : 'mission faite');
+        afficher(D);
+        var r = ritueldu(D); if (r && r.complet && !faite) V2.cachet(r.moment === 'Aube' ? '☀' : '☾');
+      };
+    });
+    el.querySelectorAll('.ligne').forEach(function (li) {
+      var id = li.dataset.id, q = quetes.filter(function (x) { return String(x.genre === 'ev' ? x.cle : x.n) === id; })[0];
+      if (!q) return;
+      var b = li.querySelector('.coche');
+      if (b) b.onclick = function () {
+        if (q.fait) return;
+        q.fait = true; marquer(D, q); V2.son('valider'); V2.cachet('✓'); afficher(D);
+        if (q.genre === 'ev') V2.ecrire('appAccomplirEvenement', [q.cle, {}], 'quête validée');
+        else V2.ecrire('appCocherTache', [q.n, q.titre], 'quête validée');
+      };
+      if (q.auto) return;
+      V2.ligneGlissable(li, function () {
+        V2.son('supprimer'); retirer(D, q); afficher(D);
+        if (q.genre === 'ev') V2.ecrire('appIgnorerEvenement', [q.cle], 'quête retirée');
+        else V2.ecrire('appIgnorerTache', [q.n, q.titre], 'quête retirée');
+      }, q.genre === 'tache' ? function () { V2.vues.plan.reporter(q.n); } : null);
+    });
+    var tr = V2.$('b-table-rase');
+    if (tr) tr.onclick = function () {
+      V2.son('reporter');
+      V2.ecrire('appTableRase', [], 'table rase faite').then(function () { if (V2.mode() === 'reel') V2.charger(); });
+    };
+  }
+
+  function marquer(D, q) {
+    if (q.genre === 'ev') (D.aventure.quetes || []).forEach(function (x) { if (x.cle === q.cle) x.fait = true; });
+    else (D.taches || []).forEach(function (t) { if (t.n === q.n) t.fait = true; });
+  }
+  function retirer(D, q) {
+    if (q.genre === 'ev') D.aventure.quetes = (D.aventure.quetes || []).filter(function (x) { return x.cle !== q.cle; });
+    else D.taches = (D.taches || []).filter(function (t) { return t.n !== q.n; });
+  }
+
+  return { afficher: afficher, titre: 'Aujourd’hui', sousTitre: function () { return V2.dateLongue(new Date()); } };
+})();

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Journal des quêtes</title>
+<meta name="theme-color" content="#2a1d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Journal">
+<link rel="apple-touch-icon" href="../icone-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="v2.css">
+</head>
+<body>
+<header class="entete">
+  <div>
+    <h1 id="titre">Aujourd’hui</h1>
+    <p id="sous-titre" class="sous-titre"></p>
+  </div>
+  <div class="entete-boutons">
+    <span id="etat" class="etat"></span>
+    <button id="b-rafraichir" class="rond" aria-label="Actualiser">↻</button>
+    <button id="b-reglages" class="rond" aria-label="Réglages">⚙</button>
+  </div>
+</header>
+<div id="bandeau-essai" class="bandeau-essai" hidden></div>
+
+<main>
+  <section id="v-jour" class="vue actif"></section>
+  <section id="v-plan" class="vue"></section>
+  <section id="v-voliere" class="vue"></section>
+  <section id="v-tresor" class="vue"></section>
+</main>
+
+<nav class="onglets">
+  <button data-vue="jour" class="actif"><b>☀</b><span>Aujourd’hui</span></button>
+  <button data-vue="plan"><b>🗺</b><span>Plan de campagne</span></button>
+  <button data-vue="voliere"><b>🕊</b><span>La Volière</span><i class="sceau-pastille" id="n-voliere" hidden></i></button>
+  <button data-vue="tresor"><b>⚜</b><span>Trésor et bilan</span></button>
+</nav>
+
+<div id="voile" class="voile" hidden></div>
+<div id="feuille" class="feuille" hidden></div>
+<div id="toast" class="toast"></div>
+<div id="cachet" class="cachet" aria-hidden="true"></div>
+
+<script src="js/commun.js"></script>
+<script src="js/pont.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/aujourdhui.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/voliere.js"></script>
+<script src="js/tresor.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

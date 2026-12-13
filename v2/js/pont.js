@@ -1,0 +1,58 @@
+// Journal V2 · pont vers le script Google (même adresse que le Journal actuel, mêmes tableurs).
+// Trois modes : « démonstration » (sans clé, données inventées), « essai » (vraies données, rien n'est écrit),
+// « réel » (les gestes écrivent dans les tableurs, comme le Journal actuel).
+'use strict';
+V2.API = 'https://script.google.com/macros/s/AKfycbyJnnZpvxjD49iS-2nT9j0VMxLHY9k9exzrR4W17hedh1TV29pyT0rIRAe9GUOnOFHi/exec';
+
+V2.cle = (function () {
+  var m = location.search.match(/[?&]cle=([^&#]+)/), c = '';
+  try {
+    if (m) { localStorage.setItem('cle-quetes', decodeURIComponent(m[1]).replace(/\s+/g, '')); }
+    c = localStorage.getItem('cle-quetes') || '';
+  } catch (e) { c = m ? m[1] : ''; }
+  if (m && history.replaceState) history.replaceState(null, '', location.pathname);
+  return c;
+})();
+
+V2.mode = function () {
+  if (!V2.cle || localStorage.getItem('v2-demo') === 'oui') return 'demo';
+  return localStorage.getItem('v2-ecriture') === 'oui' ? 'reel' : 'essai';
+};
+
+// Appel brut d'une fonction du script (45 s au plus)
+V2.appeler = function (fn, args) {
+  return new Promise(function (ok, ko) {
+    var fini = false, minuterie = setTimeout(function () { if (!fini) { fini = true; ko(new Error('Le Drive ne répond pas (45 s) : touche ↻')); } }, 45000);
+    fetch(V2.API, { method: 'POST', body: JSON.stringify({ action: 'app', fn: fn, args: [V2.cle].concat(args || []) }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (fini) return; fini = true; clearTimeout(minuterie); if (d.ok) ok(d.r); else ko(new Error(d.erreur || 'Erreur du script')); })
+      .catch(function () { if (fini) return; fini = true; clearTimeout(minuterie); ko(new Error('Connexion impossible : vérifie le réseau')); });
+  });
+};
+
+// Lecture : toujours permise (sauf démonstration)
+V2.lire = function () {
+  if (V2.mode() === 'demo') return Promise.resolve(V2.donneesDemo());
+  return V2.appeler('appDonnees', []).then(function (d) {
+    try { localStorage.setItem('v2-donnees', JSON.stringify({ t: Date.now(), d: d })); } catch (e) { /* mémoire pleine : tant pis */ }
+    return d;
+  });
+};
+// Dernière copie gardée sur l'appareil (affichée en attendant, avec son heure bien visible)
+V2.copieLocale = function () {
+  try { var c = JSON.parse(localStorage.getItem('v2-donnees') || 'null'); return c && c.d ? c : null; } catch (e) { return null; }
+};
+
+// Écriture : un geste = une fonction du script. En démonstration et en essai, rien ne part.
+V2.ecrire = function (fn, args, resumé) {
+  var m = V2.mode();
+  if (m !== 'reel') {
+    V2.toast((m === 'demo' ? 'Démonstration' : 'Mode essai') + ' : ' + (resumé || 'geste noté') + ' (rien n’est écrit)');
+    return Promise.resolve({ simule: true });
+  }
+  return V2.appeler(fn, args).then(function (r) {
+    var msg = r && (r.msg || (typeof r === 'string' ? r : ''));
+    if (msg) V2.toast(msg); else if (resumé) V2.toast(resumé);
+    return r;
+  }, function (e) { V2.toast('⚠️ ' + e.message); throw e; });
+};
