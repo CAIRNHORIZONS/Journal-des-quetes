@@ -11,7 +11,8 @@
   function bandeau() {
     var b = V2.$('bandeau-essai'), m = V2.mode();
     b.hidden = m === 'reel';
-    b.innerHTML = m === 'demo' ? '🎭 <b>Démonstration</b> : données inventées. Colle ta clé dans ⚙ pour voir tes vraies quêtes.'
+    b.innerHTML = m === 'demo' ? (V2.cle ? '🎭 <b>Démonstration</b> : données inventées, alors que ta clé est enregistrée. Dans ⚙, choisis « Mode essai » pour voir tes vraies quêtes.'
+        : '🎭 <b>Démonstration</b> : données inventées. Colle ta clé dans ⚙ pour voir tes vraies quêtes.')
       : '🛡 <b>Mode essai</b> : tes vraies données, mais aucun geste n’est écrit dans les tableurs. Le Journal actuel reste la référence.';
   }
 
@@ -59,9 +60,13 @@
         V2.afficherTout();
       });
     }, function (e) {
-      b.disabled = false; etat.textContent = V2.D ? 'hors ligne' : '';
-      V2.toast('⚠️ ' + e.message);
-      if (!V2.D) V2.$('v-' + vue).innerHTML = '<div class="carte vide">⚠️ ' + V2.esc(e.message) + '</div>';
+      b.disabled = false; etat.textContent = V2.D ? 'copie gardée, pas à jour' : '';
+      var pourquoi = /cl[eé]|autoris|propri/i.test(e.message) ? 'Le script refuse la clé : recopie-la depuis la to-do list › Réglages, dans ⚙.'
+        : /45 s|ne répond/i.test(e.message) ? 'Le script Google met trop de temps à répondre. Réessaie avec ↻ dans une minute.'
+        : /réseau|Connexion/i.test(e.message) ? 'Pas de connexion internet.' : 'Le script a renvoyé une erreur : ' + e.message;
+      V2.toast('⚠️ ' + pourquoi);
+      var bd = V2.$('bandeau-essai'); bd.hidden = false; bd.innerHTML = '⚠️ <b>Données non chargées.</b> ' + V2.esc(pourquoi) + (V2.D ? ' Tu vois la dernière copie gardée.' : '');
+      if (!V2.D) V2.$('v-' + vue).innerHTML = '<div class="carte vide">⚠️ ' + V2.esc(pourquoi) + '</div>';
     });
   };
 
@@ -80,6 +85,7 @@
         V2.$('r-ok').onclick = function () {
           var cle = V2.$('r-cle').value.replace(/\s+/g, ''), mode = V2.$('r-mode').value;
           if (cle) localStorage.setItem('cle-quetes', cle);
+          if (cle && mode === 'demo' && m === 'demo') mode = 'essai'; // une clé collée = on veut ses vraies données
           if (mode === 'reel' && m !== 'reel' && !confirm('Mode réel : chaque geste écrira dans tes tableurs, comme le Journal actuel. Continuer ?')) return;
           localStorage.setItem('v2-demo', mode === 'demo' ? 'oui' : 'non');
           localStorage.setItem('v2-ecriture', mode === 'reel' ? 'oui' : 'non');

@@ -52,7 +52,8 @@ V2.vues.jour = (function () {
     }
     h += '<div class="colonnes"><div>';
     h += '<div class="carte"><h2 class="titre-section">Quêtes du jour <small>' + quetes.filter(function (q) { return q.fait; }).length + ' / ' + quetes.length + '</small></h2>' +
-      (quetes.length ? quetes.map(function (q) { return ligne(q, grise); }).join('') : '<p class="vide">Rien de prévu dans l’agenda aujourd’hui.</p>') + '</div>';
+      (quetes.length ? quetes.map(function (q) { return ligne(q, grise); }).join('') : '<p class="vide">Rien de prévu dans l’agenda aujourd’hui.</p>') +
+      (V2.agendaOk === false ? '<p class="discret">Les notes des événements arrivent après la publication du script (ce soir, 21 h 12).</p>' : '') + '</div>';
     h += '</div><div>';
     h += '<div class="carte"><h2 class="titre-section">Demain</h2>' + (demain.length ? '<table class="table-simple">' + demain.map(function (a) {
       return '<tr><td>' + esc(a.journee ? '·' : a.debut) + '</td><td style="text-align:left">' + esc(a.titre) + '</td></tr>';

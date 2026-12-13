@@ -1,5 +1,5 @@
 // Journal V2 : garde les fichiers de l'appli pour un démarrage instantané (les données viennent toujours du script Google).
-const CACHE = 'v2-2';
+const CACHE = 'v2-3';
 const FICHIERS = ['./', 'index.html', 'v2.css', 'manifest.webmanifest', 'js/commun.js', 'js/pont.js', 'js/demo.js', 'js/aujourdhui.js',
   'js/plan.js', 'js/voliere.js', 'js/tresor.js', 'js/app.js', '../icone-180.png', '../icone-flamme-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS))); self.skipWaiting(); });
