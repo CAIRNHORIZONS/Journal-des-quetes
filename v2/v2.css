@@ -218,7 +218,7 @@ body.secousse main { animation: secousse .28s .26s ease; }
 html { background: var(--papier); }
 body { background: transparent; }
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(#efe3c6a8, #efe3c6d0), var(--fresque) center / cover no-repeat, var(--papier); }
+  background: linear-gradient(#efe3c670, #efe3c6a0), var(--fresque) center / cover no-repeat, var(--papier); }
 body[data-vue=jour] { --fresque: url("fresques/jour.jpg"); }
 body[data-vue=plan] { --fresque: url("fresques/plan.jpg"); }
 body[data-vue=voliere] { --fresque: url("fresques/voliere.jpg"); }
