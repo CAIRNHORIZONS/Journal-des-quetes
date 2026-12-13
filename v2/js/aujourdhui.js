@@ -1,5 +1,5 @@
 // Journal V2 · écran 1 « Aujourd'hui » : naviguer à vue.
-// Rituel de l'Aube (jusqu'à 10 h) ou du Crépuscule (dès 21 h) en bandeau ; quêtes du jour ; demain en bref ; table rase.
+// Rectangle des habitudes toujours visible (Aube / Crépuscule, moment en cours mis en avant) ; quêtes du jour ; demain en bref ; table rase.
 'use strict';
 V2.vues.jour = (function () {
   var esc = V2.esc;
@@ -13,6 +13,26 @@ V2.vues.jour = (function () {
     });
     if (!missions.length) return null;
     return { moment: moment, missions: missions, complet: missions.every(function (m) { return m.faite; }) };
+  }
+
+  // Rectangle des habitudes (13/12, demande de Cairn) : toujours visible, sobre ; ☀ Aube | ☾ Crépuscule.
+  // Le moment en cours est mis en avant ; on peut cocher à toute heure.
+  function rectangle(D, r) {
+    var av = D.aventure || {}, auj = V2.iso(V2.aujourdhui()), coches = av.coches || {};
+    var part = function (moment, signe) {
+      var l = (av.habitudes || []).filter(function (x) { return x.moment === moment; });
+      if (!l.length) return '';
+      var faites = l.filter(function (x) { return (coches[x.nom] || []).indexOf(auj) !== -1; }).length;
+      return '<div class="hab-moment' + (r && r.moment === moment ? ' en-cours' : '') + (faites === l.length ? ' complet' : '') + '">' +
+        '<span class="hab-signe" title="' + (moment === 'Aube' ? 'Rituel de l’Aube' : 'Rituel du Crépuscule') + '">' + signe + '</span>' +
+        l.map(function (x) {
+          var f = (coches[x.nom] || []).indexOf(auj) !== -1;
+          return '<button class="mini' + (f ? ' faite' : '') + '" data-mission="' + esc(x.nom) + '" title="' + esc(x.nom) + '" aria-label="' + esc(x.nom) + '">' + esc(x.icone || '✦') + '</button>';
+        }).join('') + '<small>' + faites + '/' + l.length + '</small></div>';
+    };
+    var a = part('Aube', '☀'), c = part('Crépuscule', '☾');
+    if (!a && !c) return '';
+    return '<div class="habitudes">' + a + c + (r && !r.complet ? '<p class="hab-note">' + (r.moment === 'Aube' ? 'Rituel de l’Aube' : 'Rituel du Crépuscule') + ' à remplir avant le reste</p>' : '') + '</div>';
   }
 
   function quetesDuJour(D) {
@@ -45,11 +65,7 @@ V2.vues.jour = (function () {
     var demain = ((D.jour || {}).agenda || []).filter(function (a) { return a.jour === 'dem'; });
     var retard = (D.taches || []).filter(function (t) { return t.retard; });
     var h = '';
-    if (r) {
-      h += '<div class="rituel"><h2>' + (r.moment === 'Aube' ? '☀ Rituel de l’Aube' : '☾ Rituel du Crépuscule') +
-        (r.complet ? ' · accompli' : ' · à remplir avant le reste') + '</h2>' +
-        r.missions.map(function (m) { return '<button class="mini' + (m.faite ? ' faite' : '') + '" data-mission="' + esc(m.nom) + '" title="' + esc(m.nom) + '">' + esc(m.icone) + '</button>'; }).join('') + '</div>';
-    }
+    h += rectangle(D, r);
     h += '<div class="colonnes"><div>';
     h += '<div class="carte"><h2 class="titre-section">Quêtes du jour <small>' + quetes.filter(function (q) { return q.fait; }).length + ' / ' + quetes.length + '</small></h2>' +
       (quetes.length ? quetes.map(function (q) { return ligne(q, grise); }).join('') : '<p class="vide">Rien de prévu dans l’agenda aujourd’hui.</p>') +

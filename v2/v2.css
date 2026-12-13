@@ -10,7 +10,7 @@
   --or: #d0a952; --carte: #2b2317; --ombre: 0 2px 8px #0008;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; background: var(--papier); color: var(--encre); }
+html, body { margin: 0; color: var(--encre); }
 body {
   font: 18px/1.45 "EB Garamond", Georgia, serif; min-height: 100vh;
   background-image: radial-gradient(ellipse at 20% 0%, #fff6 0, transparent 60%), radial-gradient(ellipse at 100% 100%, #a8802f18 0, transparent 55%);
@@ -78,14 +78,18 @@ details.carte[open] > summary .titre-section { margin-bottom: 8px; }
 .sceaux button { display: flex; align-items: center; gap: 6px; border: 1px solid var(--filet); background: var(--carte); border-radius: 22px; padding: 4px 12px 4px 4px; font-size: 15px; }
 .sceaux button.actif { outline: 2px solid var(--encre); }
 
-/* Bandeau des rituels */
-.rituel { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: 12px; margin-bottom: 16px;
-  background: linear-gradient(90deg, #f3d48a55, transparent); border: 1px solid var(--or); }
-:root.nuit .rituel { background: linear-gradient(90deg, #3a2f5a88, transparent); }
-.rituel h2 { font-size: 16px; margin: 0; flex: 1 0 100%; }
-.mini { width: 48px; height: 48px; border-radius: 50%; border: 2px solid var(--or); background: var(--carte); font-size: 22px; position: relative; }
+/* Rectangle des habitudes (sobre : pas de dégradé, petites pastilles) */
+.habitudes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 8px 12px; border-radius: 10px; margin-bottom: 14px;
+  background: var(--carte); border: 1px solid var(--filet); }
+.hab-moment { display: flex; align-items: center; gap: 6px; opacity: .75; }
+.hab-moment.en-cours { opacity: 1; }
+.hab-moment.complet .hab-signe { color: var(--or); }
+.hab-signe { font-size: 18px; width: 20px; text-align: center; }
+.hab-moment small { font-size: 12px; color: var(--encre-2); margin-left: 2px; }
+.hab-note { flex: 1 0 100%; margin: 0; font-size: 13px; font-style: italic; color: var(--encre-2); }
+.mini { width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--or); background: transparent; font-size: 17px; position: relative; padding: 0; }
 .mini.faite { background: var(--or); }
-.mini.faite::after { content: "✓"; position: absolute; right: -2px; bottom: -2px; background: var(--vert); color: #fff; border-radius: 50%; width: 18px; height: 18px; font-size: 12px; display: grid; place-items: center; }
+.mini.faite::after { content: "✓"; position: absolute; right: -3px; bottom: -3px; background: var(--vert); color: #fff; border-radius: 50%; width: 15px; height: 15px; font-size: 10px; display: grid; place-items: center; }
 
 /* Plan de campagne : calendrier */
 .bascule { display: inline-flex; border: 1px solid var(--filet); border-radius: 20px; overflow: hidden; }
@@ -209,13 +213,17 @@ body.secousse main { animation: secousse .28s .26s ease; }
 .missive .objet { width: 100%; margin: 6px 0; } .missive .tel { width: 150px; padding: 3px 6px; }
 .missive .extrait { margin: 4px 0; }
 
-/* Fresques de fond par écran : image fresques/<écran>.jpg quand elle existe, sinon un lavis aux couleurs du thème */
-body { background-attachment: fixed; background-size: cover; }
-body[data-vue=jour] { background-image: linear-gradient(#efe3c6d0, #efe3c6e8), var(--fresque-jour, radial-gradient(ellipse at 15% 0%, #f6cf7a 0, transparent 55%), radial-gradient(ellipse at 100% 30%, #9fc7e6 0, transparent 50%)); }
-body[data-vue=plan] { background-image: linear-gradient(#efe3c6d0, #efe3c6e8), var(--fresque-plan, radial-gradient(ellipse at 0% 20%, #b9d39a 0, transparent 50%), radial-gradient(ellipse at 100% 0%, #e7b98a 0, transparent 50%)); }
-body[data-vue=voliere] { background-image: linear-gradient(#efe3c6d0, #efe3c6e8), var(--fresque-voliere, radial-gradient(ellipse at 90% 10%, #c9dbe8 0, transparent 50%), radial-gradient(ellipse at 0% 100%, #e8d3a9 0, transparent 55%)); }
-body[data-vue=tresor] { background-image: linear-gradient(#efe3c6d0, #efe3c6e8), var(--fresque-tresor, radial-gradient(ellipse at 50% 0%, #f1cf6e 0, transparent 55%), radial-gradient(ellipse at 100% 100%, #c58e4f 0, transparent 50%)); }
-:root.nuit body[data-vue] { background-image: linear-gradient(#1f1910e0, #1f1910f0), radial-gradient(ellipse at 20% 0%, #3a2f5a 0, transparent 60%); }
+/* Fresques de fond par écran (aquarelles Canva, 13/12) : calque fixe derrière tout, voile parchemin pour la lisibilité.
+   Un calque fixe plutôt que background-attachment: fixed, qui ne marche pas sur Safari iPad. */
+html { background: var(--papier); }
+body { background: transparent; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(#efe3c6a8, #efe3c6d0), var(--fresque) center / cover no-repeat, var(--papier); }
+body[data-vue=jour] { --fresque: url("fresques/jour.jpg"); }
+body[data-vue=plan] { --fresque: url("fresques/plan.jpg"); }
+body[data-vue=voliere] { --fresque: url("fresques/voliere.jpg"); }
+body[data-vue=tresor] { --fresque: url("fresques/tresor.jpg"); }
+:root.nuit body::before { background: linear-gradient(#1f1910d8, #1f1910ec), var(--fresque) center / cover no-repeat, #1f1910; }
 
 .listes > div:empty { display: none; }
 @media (min-width: 820px) { .listes { display: grid; grid-template-columns: 1fr; } .listes > div { columns: 2; column-gap: 18px; } .listes .carte, .listes .actions { break-inside: avoid; } }
