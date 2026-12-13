@@ -24,16 +24,9 @@ V2.vues.tresor = (function () {
     return svg + '</svg>';
   }
 
-  function ecusson(xp) {
-    return '<div class="ecusson"><svg viewBox="0 0 64 76"><path d="M32 2 L60 12 V38 C60 56 46 68 32 74 C18 68 4 56 4 38 V12 Z" fill="var(--bleu)" stroke="var(--or)" stroke-width="3"/>' +
-      '<text x="32" y="45" text-anchor="middle" fill="#fff" font-family="Cinzel" font-size="17" font-weight="700">' + xp + '</text></svg>' +
-      '<div><b>' + xp + ' XP</b><div class="discret">sur les 7 derniers jours</div></div></div>';
-  }
-
   function afficher(D) {
     var el = V2.$('v-tresor'), P = (D.aventure || {}).poches || {}, J = D.jour || {}, S = J.semaine || {};
     var q = P.qonto || {}, tr = P.tresor || {}, bo = P.bourse || {}, ru = P.rubis || {};
-    var xp = (D.xpJours || []).slice(-7).reduce(function (a, b) { return a + (Number(b) || 0); }, 0);
     var h = '<div class="carte"><h2 class="titre-section">Prévision du mois <small>' + esc(P.nomMois || V2.MOIS[new Date().getMonth()]) + '</small></h2><div class="prevision">' +
       monnaie('🪙', 'Pièces d’or', V2.euros(tr.mois), 'gagnées ce mois · Trésor de l’Empire') +
       monnaie('⚜', 'Écus', V2.euros(bo.mois), 'reçus à titre perso ce mois') +
@@ -69,8 +62,6 @@ V2.vues.tresor = (function () {
     var cl = D.clients || [];
     h += '<details class="carte"><summary><h2 class="titre-section">Le Répertoire <small>' + cl.length + ' fiches</small></h2></summary>' +
       '<table class="table-simple">' + cl.map(function (c) { return '<tr><td>' + esc(c.nom) + '</td><td><button class="bouton" data-fiche="' + esc(c.id) + '">Fiche</button></td></tr>'; }).join('') + '</table></details>';
-    // 8. Écusson
-    h += carte('L’Écusson', ecusson(xp));
     h += '</div></div>';
     el.innerHTML = h;
     el.querySelectorAll('[data-facture]').forEach(function (b) {

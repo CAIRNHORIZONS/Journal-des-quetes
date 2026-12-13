@@ -21,6 +21,8 @@
       try { V2.vues[k].afficher(V2.D); }
       catch (e) { V2.$('v-' + k).innerHTML = '<div class="carte vide">⚠️ Cet écran n’a pas pu s’afficher : ' + V2.esc(e.message) + '</div>'; console.error(e); }
     });
+    var xp = (V2.D.xpJours || []).slice(-7).reduce(function (a, b) { return a + (Number(b) || 0); }, 0);
+    V2.$('ecusson').innerHTML = V2.ecusson(xp);
     var n = V2.vues.voliere.compte(V2.D), p = V2.$('n-voliere');
     p.hidden = !n; p.textContent = n;
     if (navigator.setAppBadge) try { n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (e) { /* */ }
@@ -28,6 +30,7 @@
 
   function montrer(v) {
     vue = v;
+    document.body.dataset.vue = v;
     document.querySelectorAll('.vue').forEach(function (s) { s.classList.toggle('actif', s.id === 'v-' + v); });
     document.querySelectorAll('.onglets button').forEach(function (b) { b.classList.toggle('actif', b.dataset.vue === v); });
     V2.$('titre').textContent = V2.vues[v].titre;
@@ -44,6 +47,17 @@
     etat.textContent = (etat.textContent ? etat.textContent + ' · ' : '') + 'mise à jour…'; b.disabled = true;
     return V2.lire().then(function (d) {
       V2.D = d; V2.afficherTout(); etat.textContent = 'à jour ' + (d.maj || ''); b.disabled = false;
+      // agenda détaillé de cette semaine et de la suivante (notes des événements, semainier, anniversaires)
+      var auj = V2.aujourdhui(), lundi = V2.plusJours(auj, -((auj.getDay() + 6) % 7));
+      V2.lireAgenda(V2.iso(lundi), 14).then(function (l) {
+        if (!l) { // fonction pas encore publiée : aujourd'hui et demain seulement, sans notes
+          ((d.jour || {}).agenda || []).forEach(function (e) {
+            var k = V2.iso(e.jour === 'auj' ? auj : V2.plusJours(auj, 1));
+            (V2.AG[k] = V2.AG[k] || []).push({ cle: '', jour: k, debut: e.debut, fin: e.fin, journee: !!e.journee, titre: e.titre, lieu: e.lieu, notes: '' });
+          });
+        }
+        V2.afficherTout();
+      });
     }, function (e) {
       b.disabled = false; etat.textContent = V2.D ? 'hors ligne' : '';
       V2.toast('⚠️ ' + e.message);

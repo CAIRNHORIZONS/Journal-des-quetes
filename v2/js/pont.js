@@ -56,3 +56,16 @@ V2.ecrire = function (fn, args, resumé) {
     return r;
   }, function (e) { V2.toast('⚠️ ' + e.message); throw e; });
 };
+
+// Agenda de plusieurs jours avec les notes des événements (fonction appAgendaV2 du script).
+// Tant que cette fonction n'est pas publiée, on se contente de ce que donne appDonnees (aujourd'hui et demain).
+V2.AG = {}; // jour AAAA-MM-JJ → liste d'événements
+V2.lireAgenda = function (debutIso, nb) {
+  var p = V2.mode() === 'demo' ? Promise.resolve(V2.agendaDemo(debutIso, nb)) : V2.appeler('appAgendaV2', [debutIso, nb]);
+  return p.then(function (l) {
+    for (var i = 0; i < nb; i++) V2.AG[V2.iso(V2.plusJours(V2.lireIso(debutIso), i))] = [];
+    (l || []).forEach(function (e) { (V2.AG[e.jour] = V2.AG[e.jour] || []).push(e); });
+    V2.agendaOk = true; return l;
+  }, function () { V2.agendaOk = false; return null; });
+};
+V2.evenementsDu = function (iso) { return V2.AG[iso] || null; };

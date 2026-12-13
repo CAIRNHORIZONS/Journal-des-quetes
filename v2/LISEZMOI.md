@@ -16,4 +16,6 @@ Adresse une fois en ligne : https://cairnhorizons.github.io/Journal-des-quetes/v
 | `sw.js` | Cache de l'appli (`v2-N` : augmenter N à chaque changement) |
 
 Règles : 400 lignes au plus par fichier ; on remplace une fonction à sa place, on n'empile pas de retouches.
-Ce premier jet lit le script actuel (`appDonnees`) ; les scripts V2 séparés par domaine viendront ensuite.
+Ce premier jet lit le script actuel (`appDonnees`) et, depuis le 13/12, `appAgendaV2`, `appContactV2`, `appMissiveV2` (`drivecode/v2_part.js` de journal-source). Si ces fonctions ne sont pas encore publiées, l'appli se contente d'aujourd'hui et demain. Les scripts V2 séparés par domaine viendront ensuite.
+
+Fresques de fond : déposer `fresques/jour.jpg`, `plan.jpg`, `voliere.jpg`, `tresor.jpg` et les brancher dans `v2.css` (`--fresque-…`).

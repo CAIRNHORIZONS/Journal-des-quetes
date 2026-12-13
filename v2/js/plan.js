@@ -20,10 +20,45 @@ V2.vues.plan = (function () {
     liste.forEach(function (t) { if (t.echeanceIso) (parJour[t.echeanceIso] = parJour[t.echeanceIso] || []).push(t); });
     var annivs = {};
     ((D.jour || {}).agenda || []).forEach(function (e) { if (/anniv/i.test(e.titre)) { var d = e.jour === 'auj' ? a : V2.plusJours(a, 1); annivs[V2.iso(d)] = e.titre; } });
+    Object.keys(V2.AG).forEach(function (k) { V2.AG[k].forEach(function (e) { if (/anniv/i.test(e.titre)) annivs[k] = e.titre; }); });
     var titre = etat.vue === 'semaine' ? 'Semaine du ' + debut.getDate() + ' ' + V2.MOIS[debut.getMonth()] : V2.MOIS[moisRef] + ' ' + new Date(a.getFullYear(), a.getMonth() + etat.decalage, 1).getFullYear();
-    var h = '<div class="titre-section"><span><button class="rond" data-dec="-1">‹</button> ' + esc(titre) + ' <button class="rond" data-dec="1">›</button></span>' +
+    if (etat.vue === 'semaine') return entete(titre) + semainier(debut, parJour, annivs);
+    return entete(titre) + mois(debut, nb, moisRef, parJour, annivs, a);
+  }
+
+  function entete(titre) {
+    return '<div class="titre-section"><span><button class="rond" data-dec="-1">‹</button> ' + esc(titre) + ' <button class="rond" data-dec="1">›</button></span>' +
       '<span class="bascule"><button data-vue-cal="semaine" class="' + (etat.vue === 'semaine' ? 'actif' : '') + '">Semaine</button>' +
-      '<button data-vue-cal="mois" class="' + (etat.vue === 'mois' ? 'actif' : '') + '">Mois</button></span></div><div class="calendrier">';
+      '<button data-vue-cal="mois" class="' + (etat.vue === 'mois' ? 'actif' : '') + '">Mois</button></span></div>';
+  }
+
+  // Semainier : chaque jour en 3 tranches (matinée, après-midi, soirée) avec les événements de l'agenda et leurs notes
+  function semainier(debut, parJour, annivs) {
+    var a = V2.iso(V2.aujourdhui()), h = '<div class="semainier">';
+    for (var i = 0; i < 7; i++) {
+      var d = V2.plusJours(debut, i), k = V2.iso(d), evs = V2.evenementsDu(k), l = parJour[k] || [];
+      var tr = { m: [], a: [], s: [] }, jr = [];
+      (evs || []).forEach(function (e) {
+        if (e.journee) { jr.push(e); return; }
+        var hh = Number(e.debut.slice(0, 2)); tr[hh < 12 ? 'm' : hh < 18 ? 'a' : 's'].push(e);
+      });
+      var item = function (e) {
+        return '<div class="ev" title="' + esc(e.titre + (e.notes ? '\n' + e.notes : '')) + '"><b>' + esc(e.debut) + '</b> ' + esc(e.titre) +
+          (e.notes ? '<i>' + esc(e.notes.split('\n')[0].replace(/^[•\-*]\s*/, '')) + '</i>' : '') + '</div>';
+      };
+      h += '<div class="jour-sem' + (k === a ? ' auj' : '') + (k === etat.jour ? ' choisie' : '') + '" data-jour="' + k + '">' +
+        '<div class="jour-tete"><span>' + V2.JOURS[d.getDay()].slice(0, 3) + ' <b>' + d.getDate() + '</b>' + (annivs[k] ? ' 🎂' : '') + '</span>' +
+        '<span class="pastilles">' + l.map(function (t) { return '<i class="c-' + t.chap + '"></i>'; }).join('') + '</span></div>' +
+        (jr.length ? '<div class="journee">' + jr.map(function (e) { return esc(e.titre); }).join(' · ') + '</div>' : '') +
+        [['m', 'Matinée'], ['a', 'Après-midi'], ['s', 'Soirée']].map(function (t) {
+          return '<div class="tranche"><span class="tranche-nom">' + t[1] + '</span>' + (tr[t[0]].length ? tr[t[0]].map(item).join('') : (evs ? '<span class="libre">libre</span>' : '')) + '</div>';
+        }).join('') + '</div>';
+    }
+    return h + '</div>' + (V2.agendaOk === false ? '<p class="discret">L’agenda détaillé arrive avec la prochaine publication du script (ce soir).</p>' : '');
+  }
+
+  function mois(debut, nb, moisRef, parJour, annivs, a) {
+    var h = '<div class="calendrier">';
     ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'].forEach(function (n) { h += '<div class="nom-jour">' + n + '</div>'; });
     for (var i = 0; i < nb; i++) {
       var d = V2.plusJours(debut, i), k = V2.iso(d), l = parJour[k] || [];
@@ -50,7 +85,7 @@ V2.vues.plan = (function () {
         var n = toutes.filter(function (t) { return t.chap === c.id; }).length;
         return '<button data-chap="' + c.id + '" class="' + (etat.chap === c.id ? 'actif' : '') + '">' + V2.sceau(c.id) + esc(c.court) + ' <span class="discret">' + n + '</span></button>';
       }).join('') + '</div>';
-    h += '<div class="colonnes"><div><div class="carte">' + calendrier(D, liste) + '</div>';
+    h += '<div class="carte">' + calendrier(D, liste) + '</div><div class="' + (etat.jour ? 'colonnes' : 'listes') + '"><div>';
     if (etat.jour) {
       var duJour = liste.filter(function (t) { return t.echeanceIso === etat.jour; });
       h += '<div class="carte"><h2 class="titre-section">Échéances du ' + esc(V2.dateCourte(etat.jour)) + '</h2>' +
@@ -77,13 +112,21 @@ V2.vues.plan = (function () {
   function brancher(D, el) {
     el.querySelectorAll('[data-chap]').forEach(function (b) { b.onclick = function () { etat.chap = b.dataset.chap; afficher(D); }; });
     el.querySelectorAll('[data-vue-cal]').forEach(function (b) { b.onclick = function () { etat.vue = b.dataset.vueCal; etat.decalage = 0; localStorage.setItem('v2-plan-vue', etat.vue); afficher(D); }; });
-    el.querySelectorAll('[data-dec]').forEach(function (b) { b.onclick = function () { etat.decalage += Number(b.dataset.dec); afficher(D); }; });
+    el.querySelectorAll('[data-dec]').forEach(function (b) {
+      b.onclick = function () {
+        etat.decalage += Number(b.dataset.dec); afficher(D);
+        if (etat.vue !== 'semaine') return;
+        var a = V2.aujourdhui(), lundi = V2.plusJours(a, -((a.getDay() + 6) % 7) + 7 * etat.decalage);
+        if (!V2.evenementsDu(V2.iso(lundi))) V2.lireAgenda(V2.iso(lundi), 7).then(function () { afficher(D); });
+      };
+    });
     el.querySelectorAll('[data-jour]').forEach(function (b) { b.onclick = function () { etat.jour = etat.jour === b.dataset.jour ? '' : b.dataset.jour; afficher(D); }; });
     el.querySelectorAll('.ligne[data-n]').forEach(function (li) {
       var n = Number(li.dataset.n), t = (D.taches || []).filter(function (x) { return x.n === n; })[0];
       if (!t) return;
-      li.querySelector('.coche').onclick = function () {
-        t.fait = true; V2.son('valider'); V2.cachet('✓'); afficher(D);
+      li.querySelector('.coche').onclick = function (e) {
+        var p = V2.pos(e, this);
+        t.fait = true; V2.son('valider'); V2.cachet('✓', p[0], p[1]); afficher(D);
         V2.ecrire('appCocherTache', [t.n, t.tache], 'tâche validée');
       };
       V2.ligneGlissable(li, function () {

@@ -16,10 +16,11 @@ V2.vues.jour = (function () {
   }
 
   function quetesDuJour(D) {
-    var auj = V2.iso(V2.aujourdhui());
+    var auj = V2.iso(V2.aujourdhui()), ag = V2.evenementsDu(auj) || [];
+    var notes = function (q) { var e = ag.filter(function (x) { return x.cle === q.cle || (x.titre === q.titre && x.debut === q.debut); })[0]; return e ? e.notes : ''; };
     var ev = ((D.aventure || {}).quetes || []).filter(function (q) { return q.jour === auj; }).map(function (q) {
       return { genre: 'ev', cle: q.cle, titre: q.titre, debut: q.debut, fin: q.fin, lieu: q.lieu, montant: q.montant, fait: !!q.fait,
-        auto: q.type === 'campus', chap: q.type === 'rdv' || /^R\d/.test(q.titre) ? 'observatoire' : /campus|cours|sentinelle|elsport|aquamira/.test(q.type) ? 'oceane' : 'chimeres' };
+        notes: notes(q), auto: false, chap: q.type === 'rdv' || /^R\d/.test(q.titre) ? 'observatoire' : /campus|cours|sentinelle|elsport|aquamira/.test(q.type) ? 'oceane' : 'chimeres' };
     });
     var ta = (D.taches || []).filter(function (t) { return t.echeanceIso === auj && !t.aVenir; }).map(function (t) {
       return { genre: 'tache', n: t.n, titre: t.tache, notes: t.notes, debut: '', chap: V2.chapitreDe(t.section), fait: !!t.fait };
@@ -33,7 +34,8 @@ V2.vues.jour = (function () {
       '<div class="ligne-fond"><span class="g">⟶ Reporter</span><span class="d">Supprimer ✕</span></div>' +
       '<div class="ligne-corps"><span class="heure">' + esc(q.debut || '·') + '</span>' +
       '<div class="ligne-texte"><div class="ligne-titre">' + esc(q.titre) + '</div><div class="ligne-detail">' + esc(detail) +
-      (q.auto ? ' · compté tout seul' : '') + '</div></div>' +
+      (q.auto ? ' · compté tout seul' : '') + '</div>' +
+      (q.notes ? '<div class="ligne-notes">' + q.notes.split('\n').map(function (l) { return '<span>' + esc(l.replace(/^[•\-*]\s*/, '')) + '</span>'; }).join('') + '</div>' : '') + '</div>' +
       (q.montant ? '<span class="montant">' + V2.euros(q.montant) + '</span>' : '') +
       (q.auto ? '' : '<button class="coche' + (q.fait ? ' faite' : '') + '" aria-label="Valider"></button>') + '</div></div>';
   }
@@ -66,22 +68,23 @@ V2.vues.jour = (function () {
 
   function brancher(D, el, quetes) {
     el.querySelectorAll('[data-mission]').forEach(function (b) {
-      b.onclick = function () {
-        var nom = b.dataset.mission, auj = V2.iso(V2.aujourdhui()), av = D.aventure, faite = b.classList.contains('faite');
+      b.onclick = function (e) {
+        var p = V2.pos(e, b), nom = b.dataset.mission, auj = V2.iso(V2.aujourdhui()), av = D.aventure, faite = b.classList.contains('faite');
         av.coches = av.coches || {}; var l = av.coches[nom] = av.coches[nom] || [];
         if (faite) l.splice(l.indexOf(auj), 1); else { l.push(auj); V2.son('valider'); }
         V2.ecrire('appCocherHabitude', [nom, auj, !faite], faite ? 'mission décochée' : 'mission faite');
         afficher(D);
-        var r = ritueldu(D); if (r && r.complet && !faite) V2.cachet(r.moment === 'Aube' ? '☀' : '☾');
+        var r = ritueldu(D); if (r && r.complet && !faite) V2.cachet(r.moment === 'Aube' ? '☀' : '☾', p[0], p[1]);
       };
     });
     el.querySelectorAll('.ligne').forEach(function (li) {
       var id = li.dataset.id, q = quetes.filter(function (x) { return String(x.genre === 'ev' ? x.cle : x.n) === id; })[0];
       if (!q) return;
       var b = li.querySelector('.coche');
-      if (b) b.onclick = function () {
+      if (b) b.onclick = function (e) {
         if (q.fait) return;
-        q.fait = true; marquer(D, q); V2.son('valider'); V2.cachet('✓'); afficher(D);
+        var p = V2.pos(e, b);
+        q.fait = true; marquer(D, q); V2.son('valider'); V2.cachet('✓', p[0], p[1]); afficher(D);
         if (q.genre === 'ev') V2.ecrire('appAccomplirEvenement', [q.cle, {}], 'quête validée');
         else V2.ecrire('appCocherTache', [q.n, q.titre], 'quête validée');
       };
