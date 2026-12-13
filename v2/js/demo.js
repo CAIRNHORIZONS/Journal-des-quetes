@@ -32,7 +32,9 @@ V2.donneesDemo = function () {
     ],
     resas: [{ ref: 'CP44', statut: 'À valider', piscine: 'Bulle d\'O', quand: court(4) + ' 10h00', duree: 45, tarif: 35, paiement: 'Carte', nageurs: 'Adulte, débutant', contact: 'Sophie', tel: '06 00 00 00 05', remarque: 'Peur de l\'eau' }],
     presages: [
-      { id: 'P1', source: 'mail', contact: 'Club de plongée', extrait: 'Seriez-vous disponible pour une séance d\'initiation en janvier ?', evenement: 'Initiation au club', date: j(9), debut: '18:00', fin: '19:30', chapitre: 'Le Royaume des 7 mers', missive: 'Bonjour, avec plaisir…' },
+      { id: 'P1', source: 'mail', contact: 'Club de plongée', extrait: 'Seriez-vous disponible pour une séance d\'initiation en janvier ?', evenement: 'Répondre au club de plongée', chapitre: 'Le Royaume des 7 mers', email: 'club@exemple.fr', objet: 'Re : Initiation en janvier', de: 'contact@apprendre-a-nager-grenoble.fr', fil: 'f1',
+        missive: 'Bonjour,\n\nAvec plaisir pour une séance d\'initiation en janvier. Je peux vous proposer le mardi 12 ou le jeudi 14 à 18 h. L\'entrée de la piscine reste à la charge des participants.\n\nBien cordialement,\nCairn' },
+      { id: 'P3', source: 'mail', contact: 'Mairie', extrait: 'Réunion des associations sportives le 21 janvier à 18 h 30', evenement: 'Réunion des associations', date: j(39), debut: '18:30', fin: '20:00', chapitre: 'La Taverne des amis' },
       { id: 'P2', source: 'sms', contact: 'Diane', extrait: 'On peut se voir pour faire le point sur le PER ?', evenement: 'R2 Diane', date: j(5), debut: '14:00', fin: '15:00', chapitre: 'Les Horizons ouverts' }
     ],
     jour: {
@@ -67,4 +69,29 @@ V2.donneesDemo = function () {
     clients: [{ id: 'C012', nom: 'Nina' }, { id: 'C020', nom: 'Camille (Léo)' }, { id: 'C031', nom: 'Tom' }, { id: 'C044', nom: 'Sophie' }],
     moisFacture: mois
   };
+};
+
+// Agenda inventé de plusieurs jours (forme de appAgendaV2) : semainier, notes des événements, anniversaires.
+V2.agendaDemo = function (debutIso, nb) {
+  var a = V2.aujourdhui(), out = [], d0 = V2.lireIso(debutIso);
+  var ev = function (d, cle, debut, fin, titre, agenda, notes, lieu) {
+    out.push({ cle: cle, jour: V2.iso(d), debut: debut, fin: fin, journee: !debut, titre: titre, agenda: agenda, notes: notes || '', lieu: lieu || '' });
+  };
+  for (var i = 0; i < nb; i++) {
+    var d = V2.plusJours(d0, i), k = V2.iso(d), j = d.getDay();
+    if (k === V2.iso(a)) {
+      ev(d, 'EV1', '07:00', '08:00', 'CP Léo, Bulle d\'O', 'Natation', 'Travailler le dos crawlé', 'Bulle d\'O');
+      ev(d, 'EV2', '12:00', '13:30', 'Piscine du campus', 'Principal', '', 'Campus');
+      ev(d, 'EV3', '18:00', '19:00', 'Sentinelle des Alpes, Dauphins', 'Natation', 'Prévoir les planches\n• Débrouillés : préparer une séance palmes (boîte à idées, ligne 112)', 'Les Dauphins');
+      ev(d, 'EV4', '20:00', '21:00', 'Combat : Haut du corps (Salle d\'arme)', 'Principal');
+      continue;
+    }
+    if (k === V2.iso(V2.plusJours(a, 1))) ev(d, 'AN1', '', '', 'Anniversaire de Théa', 'Principal');
+    if (j === 1 || j === 3) ev(d, 'S' + i, '18:00', '19:00', 'Sentinelle des Alpes, Dauphins', 'Natation', '', 'Les Dauphins');
+    if (j === 2 || j === 4) ev(d, 'C' + i, '12:00', '14:00', 'Piscine du campus', 'Principal', '', 'Campus');
+    if (j === 5) ev(d, 'F' + i, '17:30', '19:00', 'Séance confirmés et débrouillés', 'Natation', '• Débrouillés : préparer une séance palmes', 'Les Dauphins');
+    if (j === 6) { ev(d, 'B' + i, '09:00', '10:00', 'CP Tom, Bulle d\'O', 'Natation', '', 'Bulle d\'O'); ev(d, 'R' + i, '14:00', '15:00', 'R1 Fanny', 'Prodémial', 'Apporter la fiche de découverte'); }
+    if (j === 3) ev(d, 'D' + i, '20:00', '23:00', 'Soirée jeux chez Maury', 'Principal');
+  }
+  return out;
 };

@@ -11,7 +11,8 @@
   function bandeau() {
     var b = V2.$('bandeau-essai'), m = V2.mode();
     b.hidden = m === 'reel';
-    b.innerHTML = m === 'demo' ? '🎭 <b>Démonstration</b> : données inventées. Colle ta clé dans ⚙ pour voir tes vraies quêtes.'
+    b.innerHTML = m === 'demo' ? (V2.cle ? '🎭 <b>Démonstration</b> : données inventées, alors que ta clé est enregistrée. Dans ⚙, choisis « Mode essai » pour voir tes vraies quêtes.'
+        : '🎭 <b>Démonstration</b> : données inventées. Colle ta clé dans ⚙ pour voir tes vraies quêtes.')
       : '🛡 <b>Mode essai</b> : tes vraies données, mais aucun geste n’est écrit dans les tableurs. Le Journal actuel reste la référence.';
   }
 
@@ -21,6 +22,8 @@
       try { V2.vues[k].afficher(V2.D); }
       catch (e) { V2.$('v-' + k).innerHTML = '<div class="carte vide">⚠️ Cet écran n’a pas pu s’afficher : ' + V2.esc(e.message) + '</div>'; console.error(e); }
     });
+    var xp = (V2.D.xpJours || []).slice(-7).reduce(function (a, b) { return a + (Number(b) || 0); }, 0);
+    V2.$('ecusson').innerHTML = V2.ecusson(xp);
     var n = V2.vues.voliere.compte(V2.D), p = V2.$('n-voliere');
     p.hidden = !n; p.textContent = n;
     if (navigator.setAppBadge) try { n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } catch (e) { /* */ }
@@ -28,6 +31,7 @@
 
   function montrer(v) {
     vue = v;
+    document.body.dataset.vue = v;
     document.querySelectorAll('.vue').forEach(function (s) { s.classList.toggle('actif', s.id === 'v-' + v); });
     document.querySelectorAll('.onglets button').forEach(function (b) { b.classList.toggle('actif', b.dataset.vue === v); });
     V2.$('titre').textContent = V2.vues[v].titre;
@@ -44,10 +48,25 @@
     etat.textContent = (etat.textContent ? etat.textContent + ' · ' : '') + 'mise à jour…'; b.disabled = true;
     return V2.lire().then(function (d) {
       V2.D = d; V2.afficherTout(); etat.textContent = 'à jour ' + (d.maj || ''); b.disabled = false;
+      // agenda détaillé de cette semaine et de la suivante (notes des événements, semainier, anniversaires)
+      var auj = V2.aujourdhui(), lundi = V2.plusJours(auj, -((auj.getDay() + 6) % 7));
+      V2.lireAgenda(V2.iso(lundi), 14).then(function (l) {
+        if (!l) { // fonction pas encore publiée : aujourd'hui et demain seulement, sans notes
+          ((d.jour || {}).agenda || []).forEach(function (e) {
+            var k = V2.iso(e.jour === 'auj' ? auj : V2.plusJours(auj, 1));
+            (V2.AG[k] = V2.AG[k] || []).push({ cle: '', jour: k, debut: e.debut, fin: e.fin, journee: !!e.journee, titre: e.titre, lieu: e.lieu, notes: '' });
+          });
+        }
+        V2.afficherTout();
+      });
     }, function (e) {
-      b.disabled = false; etat.textContent = V2.D ? 'hors ligne' : '';
-      V2.toast('⚠️ ' + e.message);
-      if (!V2.D) V2.$('v-' + vue).innerHTML = '<div class="carte vide">⚠️ ' + V2.esc(e.message) + '</div>';
+      b.disabled = false; etat.textContent = V2.D ? 'copie gardée, pas à jour' : '';
+      var pourquoi = /cl[eé]|autoris|propri/i.test(e.message) ? 'Le script refuse la clé : recopie-la depuis la to-do list › Réglages, dans ⚙.'
+        : /45 s|ne répond/i.test(e.message) ? 'Le script Google met trop de temps à répondre. Réessaie avec ↻ dans une minute.'
+        : /réseau|Connexion/i.test(e.message) ? 'Pas de connexion internet.' : 'Le script a renvoyé une erreur : ' + e.message;
+      V2.toast('⚠️ ' + pourquoi);
+      var bd = V2.$('bandeau-essai'); bd.hidden = false; bd.innerHTML = '⚠️ <b>Données non chargées.</b> ' + V2.esc(pourquoi) + (V2.D ? ' Tu vois la dernière copie gardée.' : '');
+      if (!V2.D) V2.$('v-' + vue).innerHTML = '<div class="carte vide">⚠️ ' + V2.esc(pourquoi) + '</div>';
     });
   };
 
@@ -66,6 +85,7 @@
         V2.$('r-ok').onclick = function () {
           var cle = V2.$('r-cle').value.replace(/\s+/g, ''), mode = V2.$('r-mode').value;
           if (cle) localStorage.setItem('cle-quetes', cle);
+          if (cle && mode === 'demo' && m === 'demo') mode = 'essai'; // une clé collée = on veut ses vraies données
           if (mode === 'reel' && m !== 'reel' && !confirm('Mode réel : chaque geste écrira dans tes tableurs, comme le Journal actuel. Continuer ?')) return;
           localStorage.setItem('v2-demo', mode === 'demo' ? 'oui' : 'non');
           localStorage.setItem('v2-ecriture', mode === 'reel' ? 'oui' : 'non');

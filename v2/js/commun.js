@@ -77,10 +77,24 @@ V2.son = (function () {
     } catch (e) { /* pas de son possible : tant pis */ }
   };
 })();
-V2.cachet = function (lettre) {
-  var c = V2.$('cachet'); c.textContent = lettre || 'C';
+V2.cachet = function (lettre, x, y) {
+  var c = V2.$('cachet');
+  if (x === undefined) { x = window.innerWidth / 2; y = window.innerHeight * 0.4; }
+  c.style.left = x + 'px'; c.style.top = y + 'px';
+  c.textContent = lettre || 'C';
   c.classList.remove('on'); void c.offsetWidth; c.classList.add('on');
-  if (navigator.vibrate) try { navigator.vibrate(18); } catch (e) { /* */ }
+  document.body.classList.remove('secousse'); void document.body.offsetWidth; document.body.classList.add('secousse');
+  if (navigator.vibrate) try { navigator.vibrate([12, 40, 24]); } catch (e) { /* */ }
+};
+// Position d'un geste (doigt ou souris) pour y poser le cachet
+V2.pos = function (ev, el) {
+  if (ev && ev.clientX) return [ev.clientX, ev.clientY];
+  var r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2];
+};
+// Écusson d'XP (7 derniers jours), affiché à côté du titre sur les 4 écrans
+V2.ecusson = function (xp) {
+  return '<svg viewBox="0 0 64 76" aria-hidden="true"><path d="M32 2 L60 12 V38 C60 56 46 68 32 74 C18 68 4 56 4 38 V12 Z" fill="var(--bleu)" stroke="var(--or)" stroke-width="4"/>' +
+    '<text x="32" y="46" text-anchor="middle" fill="#fff" font-family="Cinzel" font-size="' + (xp > 999 ? 14 : 18) + '" font-weight="700">' + xp + '</text></svg>';
 };
 
 // ---------- Gestes : glisser à droite = reporter, à gauche = supprimer ----------

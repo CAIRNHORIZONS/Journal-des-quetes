@@ -64,8 +64,8 @@ details.carte[open] > summary .titre-section { margin-bottom: 8px; }
 .heure { font-family: "Cinzel", serif; font-size: 15px; min-width: 52px; color: var(--encre-2); }
 .montant { font-family: "Cinzel", serif; font-size: 15px; color: var(--or); white-space: nowrap; }
 .coche { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--sceau, var(--gris)); background: transparent; position: relative; }
-.coche.faite { background: var(--sceau, var(--gris)); }
-.coche.faite::after { content: "✓"; color: #fff; position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; }
+.coche.faite { border-color: #6a140e; background: radial-gradient(circle at 38% 32%, #e06a57, #a52c22 55%, #6a140e); box-shadow: inset 0 0 0 3px #0002, 0 1px 3px #0005; transform: rotate(-9deg); }
+.coche.faite::after { content: "✓"; color: #f8dcc0; position: absolute; inset: 0; display: grid; place-items: center; font: 700 17px "Cinzel", serif; }
 .grise .ligne-corps { opacity: .45; filter: grayscale(.6); }
 .ligne.faite .ligne-titre { text-decoration: line-through; color: var(--encre-2); }
 
@@ -158,11 +158,17 @@ details.carte[open] > summary .titre-section { margin-bottom: 8px; }
 .toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 14px); transform: translate(-50%, 20px); opacity: 0; z-index: 11;
   background: var(--encre); color: var(--papier); padding: 9px 18px; border-radius: 22px; font-size: 16px; transition: all .25s; pointer-events: none; max-width: 90%; text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
-.cachet { position: fixed; left: 50%; top: 40%; width: 120px; height: 120px; margin: -60px 0 0 -60px; z-index: 12; pointer-events: none; opacity: 0; border-radius: 50%;
-  background: radial-gradient(circle at 38% 35%, #d65b4a, #9e2a22 55%, #6d1610); color: #f6dcc0; display: grid; place-items: center;
-  font: 700 44px "Cinzel", serif; box-shadow: inset 0 0 0 8px #0002, 0 6px 18px #0006; }
-.cachet.on { animation: tamponne .9s ease forwards; }
-@keyframes tamponne { 0% { opacity: 0; transform: scale(2.2) rotate(-25deg); } 35% { opacity: 1; transform: scale(.92) rotate(-8deg); } 50% { transform: scale(1.04) rotate(-8deg); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1) rotate(-8deg); } }
+.cachet { position: fixed; left: 50%; top: 40%; width: 130px; height: 130px; margin: -65px 0 0 -65px; z-index: 12; pointer-events: none; opacity: 0; border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #e06a57, #a52c22 50%, #6a140e 80%); color: #f8dcc0; display: grid; place-items: center;
+  font: 700 50px "Cinzel", serif; text-shadow: 0 2px 0 #0005; box-shadow: inset 0 0 0 9px #0002, inset 0 0 0 13px #ffffff14, 0 8px 22px #0007; }
+.cachet::before { content: ""; position: absolute; inset: -16px; border-radius: 50%; border: 4px solid #a52c22; opacity: 0; }
+.cachet.on { animation: tamponne 1.1s cubic-bezier(.2, .8, .3, 1) forwards; }
+.cachet.on::before { animation: onde .7s .25s ease-out forwards; }
+@keyframes tamponne { 0% { opacity: 0; transform: scale(2.6) rotate(-30deg); } 28% { opacity: 1; transform: scale(.82) rotate(-9deg); }
+  40% { transform: scale(1.08) rotate(-9deg); } 52% { transform: scale(.97) rotate(-9deg); } 78% { opacity: 1; } 100% { opacity: 0; transform: scale(.9) rotate(-9deg); } }
+@keyframes onde { 0% { opacity: .8; transform: scale(.7); } 100% { opacity: 0; transform: scale(1.6); } }
+body.secousse main { animation: secousse .28s .26s ease; }
+@keyframes secousse { 0%, 100% { transform: none; } 30% { transform: translate(2px, 3px); } 60% { transform: translate(-2px, -1px); } }
 @media (prefers-reduced-motion: reduce) { .cachet.on { animation-duration: .01s; } }
 
 /* Petits écrans (téléphone) */
@@ -173,3 +179,43 @@ details.carte[open] > summary .titre-section { margin-bottom: 8px; }
   main { padding: 4px 12px; } .carte { padding: 12px; }
   .case { min-height: 46px; font-size: 13px; padding: 2px 3px; }
 }
+
+/* 13/12 : écusson à côté du titre, notes des événements, semainier, fresques */
+.titre-ligne { display: flex; align-items: center; gap: 10px; }
+.ecusson-tete svg { width: 34px; height: 40px; display: block; filter: drop-shadow(0 1px 2px #0004); }
+.ligne-notes { margin-top: 3px; font-size: 15px; color: var(--encre-2); }
+.ligne-notes span { display: block; padding-left: 14px; position: relative; font-style: italic; }
+.ligne-notes span::before { content: "✎"; position: absolute; left: 0; font-style: normal; color: var(--or); }
+.semainier { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.jour-sem { border: 1px solid var(--filet); border-radius: 10px; background: var(--papier-2); padding: 4px; font-size: 13px; cursor: pointer; min-width: 0; }
+.jour-sem.auj { outline: 2px solid var(--or); } .jour-sem.choisie { outline: 2px solid var(--encre); background: var(--carte); }
+.jour-tete { display: flex; justify-content: space-between; align-items: center; font-family: "Cinzel", serif; font-size: 12px; padding: 0 2px 3px; }
+.jour-tete b { font-size: 16px; } .jour-tete .pastilles { display: flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
+.jour-tete .pastilles i { width: 8px; height: 8px; border-radius: 50%; background: var(--sceau); }
+.journee { font-size: 12px; background: #a8802f22; border-radius: 5px; padding: 1px 4px; margin-bottom: 3px; }
+.tranche { border-top: 1px dashed var(--filet); padding: 3px 2px; min-height: 34px; }
+.tranche-nom { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--encre-2); }
+.tranche .ev { line-height: 1.2; margin: 2px 0; overflow: hidden; text-overflow: ellipsis; }
+.tranche .ev b { font-weight: 600; color: var(--bleu); } :root.nuit .tranche .ev b { color: #8fb7e0; }
+.tranche .ev i { display: block; font-size: 11px; color: var(--encre-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tranche .libre { font-size: 11px; color: var(--encre-2); opacity: .6; font-style: italic; }
+@media (max-width: 700px) {
+  .semainier { grid-template-columns: 1fr; }
+  .jour-sem { display: grid; grid-template-columns: 56px repeat(3, minmax(0, 1fr)); gap: 4px; align-items: start; }
+  .jour-tete { flex-direction: column; align-items: flex-start; } .journee { grid-column: 2 / -1; grid-row: 1; }
+  .tranche { border-top: 0; border-left: 1px dashed var(--filet); padding-left: 5px; }
+}
+.missive .objet, .missive .tel { font: inherit; font-size: 16px; color: var(--encre); background: var(--papier); border: 1px solid var(--filet); border-radius: 8px; padding: 6px 8px; }
+.missive .objet { width: 100%; margin: 6px 0; } .missive .tel { width: 150px; padding: 3px 6px; }
+.missive .extrait { margin: 4px 0; }
+
+/* Fresques de fond par écran : image fresques/<écran>.jpg quand elle existe, sinon un lavis aux couleurs du thème */
+body { background-attachment: fixed; background-size: cover; }
+body[data-vue=jour] { background-image: linear-gradient(#efe3c6d0, #efe3c6e8), var(--fresque-jour, radial-gradient(ellipse at 15% 0%, #f6cf7a 0, transparent 55%), radial-gradient(ellipse at 100% 30%, #9fc7e6 0, transparent 50%)); }
+body[data-vue=plan] { background-image: linear-gradient(#efe3c6d0, #efe3c6e8), var(--fresque-plan, radial-gradient(ellipse at 0% 20%, #b9d39a 0, transparent 50%), radial-gradient(ellipse at 100% 0%, #e7b98a 0, transparent 50%)); }
+body[data-vue=voliere] { background-image: linear-gradient(#efe3c6d0, #efe3c6e8), var(--fresque-voliere, radial-gradient(ellipse at 90% 10%, #c9dbe8 0, transparent 50%), radial-gradient(ellipse at 0% 100%, #e8d3a9 0, transparent 55%)); }
+body[data-vue=tresor] { background-image: linear-gradient(#efe3c6d0, #efe3c6e8), var(--fresque-tresor, radial-gradient(ellipse at 50% 0%, #f1cf6e 0, transparent 55%), radial-gradient(ellipse at 100% 100%, #c58e4f 0, transparent 50%)); }
+:root.nuit body[data-vue] { background-image: linear-gradient(#1f1910e0, #1f1910f0), radial-gradient(ellipse at 20% 0%, #3a2f5a 0, transparent 60%); }
+
+.listes > div:empty { display: none; }
+@media (min-width: 820px) { .listes { display: grid; grid-template-columns: 1fr; } .listes > div { columns: 2; column-gap: 18px; } .listes .carte, .listes .actions { break-inside: avoid; } }
