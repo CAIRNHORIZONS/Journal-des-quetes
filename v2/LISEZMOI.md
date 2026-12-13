@@ -1,0 +1,19 @@
+# Journal des quêtes V2 – premier jet (13/12/2026)
+
+Référence : le cahier des charges V2 (Claude Docs « Journal des quêtes V2 – cahier des charges »), qui sert aussi d'historique.
+
+Adresse une fois en ligne : https://cairnhorizons.github.io/Journal-des-quetes/v2/ (n'affecte pas le Journal actuel, à la racine).
+
+| Fichier | Rôle |
+|---|---|
+| `index.html` | Coquille : en-tête, 4 onglets, fenêtres |
+| `v2.css` | Le seul style : parchemin, sceaux de couleur, jour/nuit, tablette (2 colonnes dès 820 px) |
+| `js/commun.js` | Outils : dates, 5 chapitres (et rangement des anciennes sections), son, cachet, gestes |
+| `js/pont.js` | Lien avec le script Google actuel ; modes démonstration / essai (rien n'est écrit) / réel |
+| `js/demo.js` | Données inventées |
+| `js/aujourdhui.js`, `js/plan.js`, `js/voliere.js`, `js/tresor.js` | Un fichier par écran |
+| `js/app.js` | Onglets, chargement, réglages |
+| `sw.js` | Cache de l'appli (`v2-N` : augmenter N à chaque changement) |
+
+Règles : 400 lignes au plus par fichier ; on remplace une fonction à sa place, on n'empile pas de retouches.
+Ce premier jet lit le script actuel (`appDonnees`) ; les scripts V2 séparés par domaine viendront ensuite.

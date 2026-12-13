@@ -1,0 +1,125 @@
+// Journal V2 · outils communs : écriture, dates, chapitres, fenêtres, son, cachet, gestes.
+'use strict';
+var V2 = window.V2 = { D: null, vues: {} };
+
+V2.$ = function (id) { return document.getElementById(id); };
+V2.esc = function (s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+};
+V2.euros = function (n) {
+  if (n === null || n === undefined || isNaN(n)) return '–';
+  return (Math.round(Number(n) * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' €';
+};
+
+// ---------- Dates (toujours en heure locale, format AAAA-MM-JJ) ----------
+V2.iso = function (d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
+V2.lireIso = function (s) { var m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+V2.aujourdhui = function () { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+V2.plusJours = function (d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); };
+V2.JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+V2.MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+V2.dateLongue = function (d) { return V2.JOURS[d.getDay()] + ' ' + d.getDate() + ' ' + V2.MOIS[d.getMonth()]; };
+V2.dateCourte = function (s) { var d = V2.lireIso(s); return d ? V2.JOURS[d.getDay()].slice(0, 3) + ' ' + d.getDate() + '/' + (d.getMonth() + 1) : ''; };
+
+// ---------- Les 5 chapitres de la V2 ----------
+// Les anciennes sections du tableur sont rangées dans les nouveaux chapitres (premier jet, à ajuster avec Cairn).
+V2.CHAPITRES = [
+  { id: 'observatoire', nom: 'Bureau d’observatoire cosmologique', court: 'Observatoire', ico: '✶', section: 'Les Horizons ouverts' },
+  { id: 'oceane', nom: 'L’Océane', court: 'Océane', ico: '≋', section: 'Le Royaume des 7 mers' },
+  { id: 'fete', nom: 'La Fête du village', court: 'Fête du village', ico: '♣', section: 'La Taverne des amis' },
+  { id: 'intendance', nom: 'L’Intendance du royaume', court: 'Intendance', ico: '⚖', section: 'L’Intendance du royaume' },
+  { id: 'chimeres', nom: 'Les Chimères', court: 'Chimères', ico: '✧', section: 'auto' }
+];
+V2.chapitreDe = function (section) {
+  var s = String(section || '').toLowerCase();
+  if (/horizons|cgp|observatoire|prod[eé]mial/.test(s)) return 'observatoire';
+  if (/7 mers|oc[eé]an|natation|bassin/.test(s)) return 'oceane';
+  if (/taverne|bourg|classe d.armes|f[eê]te|amis|loisir/.test(s)) return 'fete';
+  if (/intendance|finances|diligence|guilde/.test(s)) return 'intendance';
+  return 'chimeres';
+};
+V2.chapitre = function (id) { return V2.CHAPITRES.filter(function (c) { return c.id === id; })[0] || V2.CHAPITRES[4]; };
+V2.sceau = function (id) { var c = V2.chapitre(id); return '<span class="sceau c-' + c.id + '" title="' + V2.esc(c.nom) + '">' + c.ico + '</span>'; };
+
+// ---------- Messages et fenêtres ----------
+V2.toast = function (m) {
+  var t = V2.$('toast'); t.textContent = m; t.classList.add('on');
+  clearTimeout(V2.toast.t); V2.toast.t = setTimeout(function () { t.classList.remove('on'); }, 2800);
+};
+V2.ouvrirFeuille = function (html, brancher) {
+  var f = V2.$('feuille'), v = V2.$('voile');
+  f.innerHTML = html; f.hidden = false; v.hidden = false;
+  v.onclick = V2.fermerFeuille;
+  if (brancher) brancher(f);
+};
+V2.fermerFeuille = function () { V2.$('feuille').hidden = true; V2.$('voile').hidden = true; };
+
+// ---------- Son et cachet de validation (un seul son, très soigné) ----------
+V2.son = (function () {
+  var ctx = null;
+  function note(freq, debut, duree, vol, type) {
+    var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + debut;
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + duree + 0.05);
+  }
+  return function (genre) {
+    if (localStorage.getItem('v2-son') === 'non') return;
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume();
+      if (genre === 'valider') { note(110, 0, 0.18, 0.5, 'triangle'); note(784, 0.08, 0.5, 0.18); note(1175, 0.16, 0.7, 0.12); }
+      else if (genre === 'reporter') { note(523, 0, 0.25, 0.15); note(392, 0.1, 0.35, 0.12); }
+      else if (genre === 'supprimer') { note(220, 0, 0.25, 0.2, 'triangle'); note(147, 0.08, 0.35, 0.15, 'triangle'); }
+      else { note(659, 0, 0.3, 0.14); note(988, 0.09, 0.45, 0.1); }
+    } catch (e) { /* pas de son possible : tant pis */ }
+  };
+})();
+V2.cachet = function (lettre) {
+  var c = V2.$('cachet'); c.textContent = lettre || 'C';
+  c.classList.remove('on'); void c.offsetWidth; c.classList.add('on');
+  if (navigator.vibrate) try { navigator.vibrate(18); } catch (e) { /* */ }
+};
+
+// ---------- Gestes : glisser à droite = reporter, à gauche = supprimer ----------
+V2.ligneGlissable = function (el, gauche, droite) {
+  var corps = el.querySelector('.ligne-corps'), x0 = 0, y0 = 0, dx = 0, actif = false, horizontal = null;
+  function fin() {
+    if (!actif) return; actif = false; el.classList.remove('glisse');
+    var seuil = Math.min(110, el.offsetWidth * 0.3);
+    if (dx > seuil && droite) { corps.style.transform = ''; el.classList.remove('vers-droite', 'vers-gauche'); droite(); }
+    else if (dx < -seuil && gauche) { el.style.setProperty('--sortie', '-110%'); el.classList.add('part'); setTimeout(gauche, 220); }
+    else { corps.style.transform = ''; el.classList.remove('vers-droite', 'vers-gauche'); }
+    dx = 0;
+  }
+  corps.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('button, a, textarea, input')) return;
+    actif = true; horizontal = null; x0 = e.clientX; y0 = e.clientY; dx = 0;
+  });
+  corps.addEventListener('pointermove', function (e) {
+    if (!actif) return;
+    var mx = e.clientX - x0, my = e.clientY - y0;
+    if (horizontal === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) horizontal = Math.abs(mx) > Math.abs(my);
+    if (!horizontal) return;
+    if ((mx > 0 && !droite) || (mx < 0 && !gauche)) return;
+    dx = mx; el.classList.add('glisse');
+    corps.style.transform = 'translateX(' + dx + 'px)';
+    el.classList.toggle('vers-droite', dx > 0); el.classList.toggle('vers-gauche', dx < 0);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { corps.addEventListener(n, fin); });
+};
+
+// Fenêtre « Reporter dans combien de jours ? »
+V2.demanderReport = function (titre, quand) {
+  V2.ouvrirFeuille('<h3>Reporter « ' + V2.esc(titre) + ' »</h3><p class="discret">Dans combien de jours ?</p>' +
+    '<div class="choix-jours">' + [1, 2, 3, 7].map(function (n) { return '<button class="bouton" data-j="' + n + '">' + (n === 7 ? '1 sem.' : n + ' j') + '</button>'; }).join('') + '</div>' +
+    '<input type="number" min="1" max="60" placeholder="Autre nombre de jours" id="report-n">' +
+    '<div class="actions"><button class="bouton plein" id="report-ok">Reporter</button><button class="bouton" id="report-non">Annuler</button></div>',
+    function (f) {
+      f.querySelectorAll('[data-j]').forEach(function (b) { b.onclick = function () { V2.fermerFeuille(); quand(Number(b.dataset.j)); }; });
+      V2.$('report-ok').onclick = function () { var n = Number(V2.$('report-n').value); if (n > 0) { V2.fermerFeuille(); quand(n); } };
+      V2.$('report-non').onclick = V2.fermerFeuille;
+    });
+};
