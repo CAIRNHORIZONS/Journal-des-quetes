@@ -14,6 +14,14 @@ V2.cle = (function () {
   return c;
 })();
 
+// Feu vert de Cairn (13/12) : la V2 passe en mode réel. Bascule faite une seule fois ; ensuite ⚙ reste libre.
+try {
+  if (!localStorage.getItem('v2-passage-reel')) {
+    localStorage.setItem('v2-passage-reel', new Date().toISOString());
+    if (V2.cle) { localStorage.setItem('v2-ecriture', 'oui'); localStorage.setItem('v2-demo', 'non'); }
+  }
+} catch (e) { /* */ }
+
 V2.mode = function () {
   if (!V2.cle || localStorage.getItem('v2-demo') === 'oui') return 'demo';
   return localStorage.getItem('v2-ecriture') === 'oui' ? 'reel' : 'essai';

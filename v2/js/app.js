@@ -85,8 +85,9 @@
         V2.$('r-ok').onclick = function () {
           var cle = V2.$('r-cle').value.replace(/\s+/g, ''), mode = V2.$('r-mode').value;
           if (cle) localStorage.setItem('cle-quetes', cle);
-          if (cle && mode === 'demo' && m === 'demo') mode = 'essai'; // une clé collée = on veut ses vraies données
-          if (mode === 'reel' && m !== 'reel' && !confirm('Mode réel : chaque geste écrira dans tes tableurs, comme le Journal actuel. Continuer ?')) return;
+          var colle = cle && mode === 'demo' && m === 'demo';
+          if (colle) mode = 'reel'; // une clé collée = on veut ses vraies données (mode réel depuis le feu vert du 13/12)
+          if (mode === 'reel' && m !== 'reel' && !colle && !confirm('Mode réel : chaque geste écrira dans tes tableurs, comme le Journal actuel. Continuer ?')) return;
           localStorage.setItem('v2-demo', mode === 'demo' ? 'oui' : 'non');
           localStorage.setItem('v2-ecriture', mode === 'reel' ? 'oui' : 'non');
           localStorage.setItem('v2-nuit', V2.$('r-nuit').value); localStorage.setItem('v2-son', V2.$('r-son').value);

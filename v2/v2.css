@@ -219,3 +219,4 @@ body[data-vue=tresor] { background-image: linear-gradient(#efe3c6d0, #efe3c6e8),
 
 .listes > div:empty { display: none; }
 @media (min-width: 820px) { .listes { display: grid; grid-template-columns: 1fr; } .listes > div { columns: 2; column-gap: 18px; } .listes .carte, .listes .actions { break-inside: avoid; } }
+.chargement { text-align: center; font-style: italic; color: var(--encre-2); padding: 22px 12px; }
