@@ -177,8 +177,44 @@ var ARME_TRANSIT_AUTRE = 120; // 08/12 (Cairn, idée 55) : 2 min (au lieu de 3) 
 var ARME = { data: null, c: null, timer: null, verrou: null, ac: null, chargement: false };
 function armeKg(n) { return n === null || n === undefined || n === '' ? '?' : String(Math.round(n * 100) / 100).replace('.', ','); }
 function armeT(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-function armeLire(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
-function armeEcrire(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+/* 14/12 (Cairn) : 2e profil « Charlotte » (suit le programme de Cairn avec ses propres charges, réglables en direct ; ne compte pas
+   dans le Journal : ses combats restent sur l'appareil). Seuls le prénom et les charges sont gardés. Clés du téléphone séparées par profil. */
+var ARME_PROFILS = ['Charlotte'], ARME_CLES_PROFIL = ['arme-encours', 'arme-a-envoyer', 'arme-charges', 'arme-hist', 'arme-ratio'];
+function armeProfil() { try { var p = localStorage.getItem('arme-profil') || ''; return ARME_PROFILS.indexOf(p) >= 0 ? p : ''; } catch (e) { return ''; } }
+function armeCle(k) { var p = armeProfil(); return p && ARME_CLES_PROFIL.indexOf(k) >= 0 ? k + '@' + p : k; }
+function armeLire(k) { try { return JSON.parse(localStorage.getItem(armeCle(k)) || 'null'); } catch (e) { return null; } }
+function armeEcrire(k, v) { try { if (v === null) localStorage.removeItem(armeCle(k)); else localStorage.setItem(armeCle(k), JSON.stringify(v)); } catch (e) {} }
+/** Données du profil : programme de Cairn, charges du profil (ou % de celles de Cairn), historique gardé sur l'appareil. */
+function armeAppliquerProfil(d) {
+  if (!armeProfil() || !d) return d;
+  var x = JSON.parse(JSON.stringify(d)), ch = armeLire('arme-charges') || {}, ratio = armeLire('arme-ratio') || 0.6, hist = armeLire('arme-hist') || [];
+  x.combats.forEach(function (c) { c.exos.forEach(function (e) {
+    var pdc = /poids du corps/i.test(e.materiel || ''), pas = e.pas || 2.5;
+    if (ch[e.nom] != null) e.poids = ch[e.nom];
+    else if (e.poids != null && e.poids !== '' && !pdc) { var w = Math.round(e.poids * ratio / pas) * pas; e.poids = /barre/i.test(e.materiel || '') ? Math.max(20, w) : w; }
+    var der = null; hist.forEach(function (h) { if (h.series.some(function (s) { return s.exo === e.nom; })) der = h; });
+    var ss = der ? der.series.filter(function (s) { return s.exo === e.nom; }) : [];
+    e.derniere = ss.map(function (s) { return s.reps; }); e.dernierPoids = ss.length ? ss[ss.length - 1].poids : null; e.derniereDate = der ? der.debut : ''; e.hist = [];
+  }); });
+  x.derniers = hist.slice().reverse().map(function (h) { return { date: h.debut.slice(0, 10), combat: h.combat, duree: h.duree, effort: h.effort }; });
+  return x;
+}
+/** Fin de combat d'un profil : gardé sur l'appareil, charge suivante = dernière charge, + 1 pas si toutes les séries sont dans la fourchette. */
+function armeFinProfil(envoi) {
+  var c = ARME.c, hist = armeLire('arme-hist') || [], ch = armeLire('arme-charges') || {}, prog = [];
+  hist.push(envoi); armeEcrire('arme-hist', hist.slice(-200));
+  c.items.forEach(function (it) { var e = armeEx(it), ok = it.log.filter(function (s) { return s && s.reps != null; }); if (!ok.length) return;
+    var p = ok[ok.length - 1].poids, pdc = /poids du corps/i.test(e.materiel || ''); if (p == null || p === '') return;
+    var tous = ok.length >= e.series && ok.every(function (s) { return s.reps >= e.min; }), apres = tous && !pdc ? Math.round((+p + (e.pas || 2.5)) * 100) / 100 : +p;
+    ch[e.nom] = apres; prog.push({ exo: e.nom, msg: tous && !pdc ? 'toutes les séries dans la fourchette : on monte' : 'même charge la prochaine fois', apres: apres }); });
+  armeEcrire('arme-charges', ch); armeEcrire('arme-a-envoyer', []);
+  c.resultat = { progression: prog }; $('ar-info').textContent = 'Combat de ' + armeProfil() + ' gardé sur cet appareil (ne compte pas dans le Journal)'; armeBilan(); ARME.data = armeAppliquerProfil(ARME.brut);
+}
+function armeBarreProfil() {
+  var p = armeProfil(), r = Math.round((armeLire('arme-ratio') || 0.6) * 100);
+  return '<div class="carte arme-profil"><div class="arme-ct"><b>Qui combat ?</b><span>' + [''].concat(ARME_PROFILS).map(function (n) { return '<button class="' + (n === p ? 'or' : 'gris') + '" data-profil="' + esc(n) + '">' + (n ? esc(n) + ' · sœur d’armes' : 'Cairn') + '</button>'; }).join(' ') + '</span></div>'
+    + (p ? '<p class="aide">' + esc(p) + ' suit ton programme avec ses charges à elle : réglables en direct pendant le combat (− / +), retenues pour la fois suivante. Charges de départ : <button class="gris" data-ratio="-5">−</button> <b>' + r + ' %</b> <button class="gris" data-ratio="5">+</button> des tiennes (pour les exercices qu’elle n’a jamais faits). Ses combats restent sur cet appareil et ne comptent pas dans le Journal.</p>' : '') + '</div>';
+}
 function armeDemo() { return /[?&#]demo-arme/.test(location.href) ? 10 : 1; }
 
 /* ---- sons : coups sourds (compte à rebours) et cloche de ring (reprise) ---- */
@@ -232,11 +268,11 @@ function vueSalle() {
   if (ARME.stats && ARME.data) { armeStats(); return; }
   if (!ARME.data) {
     v.innerHTML = '<div class="vide">La salle d’arme s’ouvre…</div>';
-    if (!ARME.chargement) { ARME.chargement = true; appel('appSalle', [], function (d) { ARME.chargement = false; ARME.data = d; armeEcrire('arme-jours', d.combats.map(function (c) { return [c.jour, c.nom]; })); armeEnvoyerEnAttente(); vueSalle(); }, function () { ARME.chargement = false; }); }
+    if (!ARME.chargement) { ARME.chargement = true; appel('appSalle', [], function (d) { ARME.chargement = false; ARME.brut = d; ARME.data = armeAppliquerProfil(d); armeEcrire('arme-jours', d.combats.map(function (c) { return [c.jour, c.nom]; })); armeEnvoyerEnAttente(); vueSalle(); }, function () { ARME.chargement = false; }); }
     return;
   }
   var A = ARME.data, enCours = armeLire('arme-encours'), attente = armeLire('arme-a-envoyer') || [];
-  var html = '<div class="arme"><div class="arme-tete"><div class="arme-titre">🛡️ Salle d’arme</div><p class="doux">' + (A.aujourdhui ? 'Aujourd’hui : combat <b>' + esc(A.aujourdhui) + '</b>' : 'Pas de combat prévu aujourd’hui.') + '</p></div>';
+  var html = '<div class="arme"><div class="arme-tete"><div class="arme-titre">🛡️ Salle d’arme' + ' de ' + esc(armeProfil() || 'Cairn') + '</div><p class="doux">' + (A.aujourdhui ? 'Aujourd’hui : combat <b>' + esc(A.aujourdhui) + '</b>' : 'Pas de combat prévu aujourd’hui.') + '</p></div>' + armeBarreProfil();
   if (attente.length) html += '<div class="carte arme-alerte">⏳ ' + attente.length + ' combat' + (attente.length > 1 ? 's' : '') + ' pas encore enregistré' + (attente.length > 1 ? 's' : '') + ' (réseau). <button class="or" id="arme-renvoyer">Réessayer</button></div>';
   if (enCours && enCours.combat && Date.now() - (enCours.maj || 0) < 6 * 3600e3) html += '<div class="carte arme-alerte">⚔ Combat <b>' + esc(enCours.combat) + '</b> interrompu (' + armeNbFaites(enCours) + ' séries notées). <button class="or" id="arme-reprendre">Reprendre</button> <button class="gris" id="arme-jeter">Abandonner</button></div>';
   A.combats.forEach(function (c) {
@@ -246,11 +282,13 @@ function vueSalle() {
       + groupes.map(function (g) { var e = g[0]; return '<div class="arme-ligne"><span>' + g.map(function (x) { return esc(x.nom); }).join(' <i>ou</i> ') + '</span><small>' + (armeNbChauffe(e) ? armeNbChauffe(e) + ' échauff. + ' : '') + e.series + ' × ' + e.min + '–' + e.max + ' · ' + (e.poids === null ? 'à calibrer' : armeKg(e.poids) + ' kg') + ' · ' + armeT(e.recup) + '</small></div>'; }).join('')
       + '<button class="plein arme-go" data-combat="' + esc(c.nom) + '">Entrer en combat</button></div>';
   });
-  html += '<button class="carte arme-stats-go" id="arme-stats">📈 <b>Statistiques</b><em>courbes de progression par exercice ›</em></button>';
+  if (!armeProfil()) html += '<button class="carte arme-stats-go" id="arme-stats">📈 <b>Statistiques</b><em>courbes de progression par exercice ›</em></button>';
   if (A.derniers && A.derniers.length) html += '<div class="carte"><div class="ch-titre">📜 Derniers combats</div>' + A.derniers.slice(0, 6).map(function (d) { return '<div class="arme-ligne"><span>' + esc(d.date.split('-').reverse().join('/')) + ' · ' + esc(d.combat) + '</span><small>' + armeT(d.duree) + ' dont ' + armeT(d.effort) + ' d’effort</small></div>'; }).join('') + '</div>';
   html += '<p class="aide">Le programme se modifie dans la to-do list, onglet « Salle d’arme » (colonne « Échauff. » : vide = pyramide de 3 paliers à 50 / 70 / 85 %, 2 = 2 paliers, 0 = aucune) ; l’échauffement général dans l’onglet « Salle d’arme – échauffement ». Un poids vide = séance de calibrage.</p></div>';
   v.innerHTML = html;
   v.querySelectorAll('.arme-go').forEach(function (b) { b.onclick = function () { armeNouveau(b.dataset.combat); }; });
+  v.querySelectorAll('[data-profil]').forEach(function (b) { b.onclick = function () { try { localStorage.setItem('arme-profil', b.dataset.profil); } catch (e) {} ARME.c = null; ARME.stats = false; ARME.data = armeAppliquerProfil(ARME.brut); vueSalle(); }; });
+  v.querySelectorAll('[data-ratio]').forEach(function (b) { b.onclick = function () { var r = Math.round((armeLire('arme-ratio') || 0.6) * 100) + (+b.dataset.ratio); armeEcrire('arme-ratio', Math.max(20, Math.min(150, r)) / 100); ARME.data = armeAppliquerProfil(ARME.brut); vueSalle(); }; });
   if ($('arme-stats')) $('arme-stats').onclick = function () { ARME.stats = true; armeStats(); window.scrollTo(0, 0); };
   if ($('arme-renvoyer')) $('arme-renvoyer').onclick = armeEnvoyerEnAttente;
   if ($('arme-reprendre')) $('arme-reprendre').onclick = function () {
@@ -283,7 +321,7 @@ function armeDessiner() {
   var c = ARME.c, v = $('v-salle'); if (!v || !c) return;
   var nbSeries = c.items.reduce(function (a, it) { return a + armeEx(it).series; }, 0);
   v.innerHTML = '<div class="arme combat' + (c.gros ? ' gros' : '') + '">'
-    + '<div class="arme-tete"><div class="arme-titre">⚔ Combat ' + esc(c.combat) + '</div><div class="arme-outils"><button class="gris" id="ar-gros" aria-pressed="' + c.gros + '">Gros chiffres</button><button class="gris" id="ar-quitter">Quitter</button></div></div>'
+    + '<div class="arme-tete"><div class="arme-titre">⚔ ' + esc(armeProfil() || 'Cairn') + ' · combat ' + esc(c.combat) + '</div><div class="arme-outils"><button class="gris" id="ar-gros" aria-pressed="' + c.gros + '">Gros chiffres</button><button class="gris" id="ar-quitter">Quitter</button></div></div>'
     + '<div class="carte ar-chrono" aria-live="polite"><div class="ar-phase" id="ar-phase">' + (c.reprise ? 'Reprise du combat' : 'Prêt au combat') + '</div><div class="ar-exo" id="ar-exo">' + esc(armeEx().nom) + '</div><div class="doux" id="ar-info">' + (c.echauf && c.echauf.length && !c.ewFini ? 'Échauffement ' + Math.round(armeDureeEchauf(c.echauf) / 60) + ' min · ' : '') + c.items.length + ' exercices · ' + nbSeries + ' séries</div>'
     + '<div class="ar-derniere" id="ar-derniere" hidden></div>'
     + '<div class="ar-anneau"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45" fill="none" stroke="var(--trait)" stroke-width="4"/><circle id="ar-arc" cx="50" cy="50" r="45" fill="none" stroke="var(--ar-or)" stroke-width="5" stroke-linecap="round" stroke-dasharray="282.7" stroke-dashoffset="0"/></svg>'
@@ -486,6 +524,7 @@ function armeFin() {
   var envoi = { cle: c.cle, combat: c.combat, debut: c.debut, duree: c.dureeTot, effort: c.totE, recup: c.totR, transit: c.totT, echauf: c.totW || 0, series: series };
   var attente = armeLire('arme-a-envoyer') || []; attente.push(envoi); armeEcrire('arme-a-envoyer', attente); armeEcrire('arme-encours', null);
   armeBataille(); armeBilan();
+  if (armeProfil()) { armeFinProfil(envoi); return; }
   armeEnvoyer(envoi, function (r) { c.resultat = r; $('ar-info').textContent = (r.xp ? '+' + r.xp + ' XP · ' : '') + 'combat enregistré dans la salle d’arme'; armeBilan(); ARME.data = null; },
     function () { $('ar-info').textContent = 'Pas de réseau : le combat est gardé sur le téléphone et partira à la prochaine ouverture.'; });
 }
@@ -495,7 +534,7 @@ function armeEnvoyer(envoi, ok, ko) {
   var fin = function () { delete ARME.envois[envoi.cle]; };
   appel('appSalleEnregistrer', [envoi], function (r) { fin(); armeEcrire('arme-a-envoyer', (armeLire('arme-a-envoyer') || []).filter(function (x) { return x.cle !== envoi.cle; })); if (ok) ok(r); }, function (e) { fin(); if (ko) ko(e); });
 }
-function armeEnvoyerEnAttente() { (armeLire('arme-a-envoyer') || []).forEach(function (e) { armeEnvoyer(e, function () { toast('⚔ Combat ' + e.combat + ' enregistré'); }); }); }
+function armeEnvoyerEnAttente() { if (armeProfil()) return; (armeLire('arme-a-envoyer') || []).forEach(function (e) { armeEnvoyer(e, function () { toast('⚔ Combat ' + e.combat + ' enregistré'); }); }); }
 function armeBilan() {
   var c = ARME.c, z = $('ar-bilan'); if (!z) return; z.hidden = false;
   var prog = (c.resultat && c.resultat.progression) || [];
