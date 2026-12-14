@@ -60,8 +60,10 @@ const DEPARTS = [45, 60, 75, 90, 105, 120, 150, 180];
 
 const LONGUEURS_BASSIN = [
   { id: '25', nom: '25 m', m: 25 }, { id: '37.5', nom: '37,5 m', m: 37.5 },
-  { id: '50', nom: '50 m', m: 50 }, { id: '50y', nom: '50 yards', m: 45.72 }
+  { id: '50', nom: '50 m', m: 50 }, { id: '25y', nom: '25 yards', m: 22.86 }, { id: '50y', nom: '50 yards', m: 45.72 }
 ];
+// Calories : estimation GROSSIÈRE (environ 250 kcal par km nagé pour un adulte à allure modérée). Ce n'est pas une mesure.
+const KCAL_PAR_KM = 250;
 
 /* Séances préconstruites : reprises de la séance du 04/12/2026 (journal-source › outils/seances/seances/2026-12-04.json).
    p(distance, nage, forme, éducatif, variantes) fabrique une « partie » d'exercice. */
