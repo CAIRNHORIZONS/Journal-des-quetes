@@ -1,6 +1,6 @@
 {
- "name": "Bord de bassin",
- "short_name": "Bassin",
+ "name": "Le Grimoire des Nageurs",
+ "short_name": "Grimoire",
  "description": "Suivi des nageurs au bord du bassin : lignes d'eau, séances, exercices",
  "id": "./",
  "start_url": "./",
