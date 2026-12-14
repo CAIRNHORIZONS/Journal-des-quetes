@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bord de bassin</title>
+<meta name="description" content="Suivi des nageurs au bord du bassin : lignes d'eau, séances, exercices">
+<meta name="theme-color" content="#14324a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bord de bassin">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* Bord de bassin V1 (14/12/2026) : appli séparée du Journal (cloisonnement V2). Tout est gardé sur l'appareil.
+   Cahier des charges + historique : journal-source docs/cahiers-des-charges/11-suivi-nageurs.md et Doc Drive « 11 – Appli de suivi des nageurs ». */
+:root{--encre:#2b2116;--doux:#6f5d45;--velin:#f6ecd4;--fond:#e9dcbc;--filet:#a08552;--eau:#14324a;--eau2:#1f5677;--sang:#7a1c1c;--ok:#2e7d32}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--fond);color:var(--encre);font:18px/1.35 "EB Garamond",Georgia,serif;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+input,textarea,select{-webkit-user-select:text;user-select:text}
+header{position:sticky;top:0;z-index:5;background:linear-gradient(var(--eau),var(--eau2));color:#f6ecd4;padding:calc(8px + env(safe-area-inset-top)) 12px 0;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+header h1{margin:0 0 6px;font:700 20px Cinzel,serif;letter-spacing:.05em;display:flex;align-items:center;gap:10px}
+header h1 img{width:30px;height:30px;border-radius:6px}
+header h1 small{margin-left:auto;font:400 14px "EB Garamond",serif;opacity:.8}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav button{flex:1;min-height:46px;border:0;border-radius:10px 10px 0 0;background:transparent;color:#d9e6ee;font:600 17px "EB Garamond",serif;white-space:nowrap;padding:0 12px}
+nav button.actif{background:var(--fond);color:var(--eau)}
+main{padding:14px 14px calc(30px + env(safe-area-inset-bottom));max-width:1400px;margin:0 auto}
+h2{font:700 19px Cinzel,serif;color:var(--eau);margin:4px 0 10px}
+.barre{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.barre .titre{font:600 15px Cinzel,serif;color:var(--doux);margin-right:4px}
+.puce{min-height:42px;padding:4px 14px;border:1px solid var(--filet);border-radius:21px;background:var(--velin);color:var(--encre);font:500 17px "EB Garamond",serif}
+.puce.actif{background:var(--eau);border-color:var(--eau);color:#f6ecd4}
+.puce.petit{min-height:34px;padding:2px 10px;font-size:15px}
+.bouton{min-height:46px;padding:6px 16px;border-radius:12px;border:0;background:var(--eau);color:#f6ecd4;font:600 17px "EB Garamond",serif}
+.bouton.clair{background:var(--velin);color:var(--eau);border:1px solid var(--eau)}
+.bouton.danger{background:transparent;color:var(--sang);border:1px solid var(--sang)}
+.bouton.ok{background:var(--ok)}
+.carte{background:var(--velin);border:1px solid var(--filet);border-radius:12px;padding:12px;margin-bottom:10px}
+.vide{color:var(--doux);font-style:italic;text-align:center;padding:16px}
+.aide{color:var(--doux);font-size:15px;font-style:italic}
+/* Bassin : lignes côte à côte */
+.lignes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.ligne{background:var(--velin);border:4px solid var(--c,#999);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:300px}
+.ligne h3{margin:0;font:700 17px Cinzel,serif;display:flex;align-items:center;gap:6px}
+.ligne h3 .emoji{font-size:28px}
+.ligne select{width:100%;min-height:42px;font:17px "EB Garamond",serif;border:1px solid var(--filet);border-radius:8px;background:#fffaf0;color:var(--encre)}
+.nageurs{display:flex;flex-wrap:wrap;gap:6px}
+.nageur{border:3px solid var(--c,#999);border-radius:10px;background:#fffaf0;padding:4px 8px;font-size:17px;display:flex;align-items:center;gap:6px}
+.nageur button{border:0;background:transparent;color:var(--doux);font-size:18px;min-width:28px;min-height:28px}
+.ajout{display:flex;gap:6px}
+.ajout input{flex:1;min-width:0;min-height:42px;font:17px "EB Garamond",serif;border:1px solid var(--filet);border-radius:8px;padding:0 8px;background:#fffaf0}
+.ajout button{min-width:46px}
+.ligne .suivre{margin-top:auto}
+/* Séance suivie au bord du bassin : exercices en très gros */
+.suivi{position:fixed;inset:0;z-index:20;background:var(--fond);overflow:auto;padding:calc(10px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom))}
+.suivi .entete{display:flex;align-items:center;gap:10px;border-bottom:4px solid var(--c);padding-bottom:8px;margin-bottom:10px}
+.suivi .entete .emoji{font-size:44px}
+.suivi .entete h2{margin:0;font-size:22px}
+.suivi .entete .compteur{margin-left:auto;text-align:right;font:600 18px "EB Garamond",serif}
+.etape{display:flex;gap:12px;align-items:flex-start;background:var(--velin);border:2px solid var(--filet);border-radius:14px;padding:12px;margin-bottom:10px}
+.etape.courante{border:4px solid var(--c);box-shadow:0 4px 14px rgba(0,0,0,.15)}
+.etape.fait{opacity:.45}
+.etape .coche{flex:0 0 56px;height:56px;border-radius:50%;border:3px solid var(--filet);background:#fffaf0;font-size:30px;color:var(--ok)}
+.etape.fait .coche{background:var(--ok);color:#fff;border-color:var(--ok)}
+.etape .txt{flex:1;min-width:0}
+.etape .libelle{font:700 30px/1.15 "EB Garamond",serif}
+.etape .bloc{font:600 15px Cinzel,serif;color:var(--doux)}
+.etape .details{font-size:18px;margin-top:4px}
+.etape .consigne{font-size:16px;color:var(--doux);font-style:italic;margin-top:4px}
+.etiquette{display:inline-block;font:600 14px "EB Garamond",serif;border-radius:8px;padding:1px 8px;background:var(--eau);color:#f6ecd4;margin-right:4px}
+/* Listes (séances, exercices, nageurs) */
+.liste .item{display:flex;gap:10px;align-items:center;background:var(--velin);border:1px solid var(--filet);border-left:6px solid var(--c,var(--filet));border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.liste .item .txt{flex:1;min-width:0}
+.liste .item b{font-size:19px}
+.liste .item small{display:block;color:var(--doux);font-size:15px}
+.liste .item .emoji{font-size:30px}
+.recherche{flex:1;min-width:180px;min-height:44px;font:17px "EB Garamond",serif;border:1px solid var(--filet);border-radius:10px;padding:0 10px;background:#fffaf0}
+/* Fenêtre d'édition */
+.voile{position:fixed;inset:0;background:rgba(10,20,30,.55);z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.feuille{background:var(--fond);width:100%;max-width:820px;max-height:94vh;overflow:auto;border-radius:18px 18px 0 0;padding:14px 16px calc(20px + env(safe-area-inset-bottom))}
+@media (min-width:700px){.voile{align-items:center}.feuille{border-radius:18px}}
+.feuille h2{display:flex;align-items:center;gap:8px}
+.feuille h2 .fermer{margin-left:auto}
+.champ{margin-bottom:12px}
+.champ>label{display:block;font:600 14px Cinzel,serif;color:var(--doux);margin-bottom:4px}
+.champ input[type=text],.champ textarea,.champ select{width:100%;min-height:44px;font:18px "EB Garamond",serif;border:1px solid var(--filet);border-radius:8px;padding:6px 10px;background:#fffaf0;color:var(--encre)}
+.champ textarea{min-height:64px;resize:vertical}
+.choix{display:flex;flex-wrap:wrap;gap:6px}
+.pas{display:inline-flex;align-items:center;gap:6px}
+.pas button{width:46px;height:46px;border-radius:50%;border:1px solid var(--eau);background:var(--velin);color:var(--eau);font:700 22px "EB Garamond",serif}
+.pas output{min-width:74px;text-align:center;font:700 22px "EB Garamond",serif}
+.partie{border:2px dashed var(--filet);border-radius:12px;padding:10px;margin-bottom:10px;background:rgba(255,250,240,.6)}
+.partie .tete{display:flex;align-items:center;gap:8px;font:600 15px Cinzel,serif;color:var(--eau);margin-bottom:8px}
+.partie .tete button{margin-left:auto}
+.sous{margin:6px 0 0 14px;padding-left:10px;border-left:3px solid var(--eau2)}
+.apercu{position:sticky;top:-14px;z-index:1;background:var(--eau);color:#f6ecd4;border-radius:12px;padding:10px 14px;font:700 22px "EB Garamond",serif;margin:-2px 0 12px}
+.apercu small{display:block;font:400 15px "EB Garamond",serif;opacity:.85}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.actions .droite{margin-left:auto}
+.ordre{display:flex;flex-direction:column;gap:2px}
+.ordre button{width:40px;height:30px;border:1px solid var(--filet);background:var(--velin);border-radius:6px;font-size:15px;color:var(--eau)}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(160%);background:var(--eau);color:#f6ecd4;padding:12px 18px;border-radius:12px;font-size:17px;max-width:92vw;transition:transform .25s;z-index:50}
+#toast.vu{transform:translateX(-50%) translateY(0)}
+.alerte{background:#fff3cd;border:1px solid #d9b21c;border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:16px}
+</style>
+</head>
+<body>
+<header>
+  <h1><img src="icone-192.png" alt="">Bord de bassin<small id="date"></small></h1>
+  <nav id="onglets">
+    <button data-o="bassin">🏊 Bassin</button>
+    <button data-o="seances">📜 Séances</button>
+    <button data-o="exercices">🧰 Exercices</button>
+    <button data-o="nageurs">🧑 Nageurs</button>
+    <button data-o="reglages">⚙️ Réglages</button>
+  </nav>
+</header>
+<main id="vue"></main>
+<div id="toast"></div>
+<script src="donnees.js"></script>
+<script>
+'use strict';
+/* ============================================================
+   1. Données : tout est rangé dans un seul objet D, gardé sur l'appareil (localStorage).
+   ============================================================ */
+const CLE = 'bordDeBassin.v1';
+const VERSION_APPLI = 'nageurs-v1';
+let D = charger();
+
+function neuf() {
+  return {
+    version: 1,
+    seances: JSON.parse(JSON.stringify(SEANCES_DEPART)),
+    biblio: [],             // bibliothèque d'exercices (modèles)
+    nageurs: [],            // fiches : { id, prenom, niveau, note }  → prénom ou pseudo seulement (RGPD, volet 8)
+    groupes: [],            // groupes réguliers enregistrés : { id, nom, bassin, lignes }
+    bassin: { longueur: '25', lignes: [ligneVide('debrouille'), ligneVide('intermediaire')] },
+    variantesPerso: [],     // variantes ajoutées à la main : { id, nom, options: [] }
+    educatifsPerso: [],
+    derniereSauvegarde: null
+  };
+}
+function ligneVide(niveau) { return { niveau: niveau || 'debutant', seanceId: '', nageurs: [], faits: [] }; }
+
+function charger() {
+  try {
+    const t = localStorage.getItem(CLE);
+    if (t) { const d = JSON.parse(t); return Object.assign(neuf(), d); }
+  } catch (e) {}
+  const d = neuf();
+  // Bibliothèque de départ : les exercices des séances préconstruites
+  d.seances.forEach(s => s.exercices.forEach(e => d.biblio.push(Object.assign(copie(e), { id: id() }))));
+  d.seances.forEach(s => s.exercices.forEach(e => e.id = id()));
+  return d;
+}
+function enregistrer() {
+  try { localStorage.setItem(CLE, JSON.stringify(D)); } catch (e) { toast('⚠️ Mémoire pleine : fais une sauvegarde'); }
+}
+function id() { return Math.random().toString(36).slice(2, 10); }
+function copie(o) { return JSON.parse(JSON.stringify(o)); }
+// Demande à Safari/Chrome de ne pas effacer les données de l'appli
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+/* ============================================================
+   2. Écriture d'un exercice en texte (« 3 x 75 : 25 crawl rattrapé + 50 crawl »)
+   ============================================================ */
+const niveau = idn => NIVEAUX.find(n => n.id === idn) || NIVEAUX[0];
+const toutesVariantes = () => VARIANTES.concat(D.variantesPerso);
+const tousEducatifs = () => EDUCATIFS.concat(D.educatifsPerso);
+
+function texteNage(idNage, abrege) {
+  const n = NAGES.find(x => x.id === idNage) || NAGES[0];
+  return abrege ? n.court : n.nom;
+}
+function texteVariantes(vars) {
+  return Object.keys(vars || {}).map(k => {
+    const v = toutesVariantes().find(x => x.id === k); if (!v) return '';
+    const val = vars[k];
+    if (k === 'allure' || k === 'respi') return (k === 'respi' ? 'respiration ' : '') + (val === true ? '' : val);
+    return v.nom.toLowerCase() + (val && val !== true ? ' ' + val : '');
+  }).filter(Boolean).join(', ');
+}
+function textePartie(pa, abrege) {
+  const f = FORMES.find(x => x.id === pa.forme) || FORMES[0];
+  let t = pa.d + ' ' + texteNage(pa.nage, abrege);
+  if (f.texte) t += ' ' + f.texte;
+  if (pa.educ) t += ' ' + pa.educ;
+  const v = texteVariantes(pa.vars);
+  if (v) t += ' · ' + v;
+  return t;
+}
+function distanceUne(e) { return e.parties.reduce((s, pa) => s + (+pa.d || 0), 0); }
+function distanceTotale(e) { return distanceUne(e) * (e.reps || 1); }
+function texteExercice(e, abrege) {
+  const parties = e.parties.map(pa => textePartie(pa, abrege));
+  if (e.reps > 1) return e.reps + ' x ' + (parties.length > 1 ? distanceUne(e) + ' : ' + parties.join(' + ') : parties[0]);
+  return parties.length > 1 ? distanceUne(e) + ' : ' + parties.join(' + ') : parties[0];
+}
+function texteRecup(e) {
+  const s = +e.recup || 0;
+  if (!s) return e.recupType === 'depart' ? '' : 'pas de récup';
+  const m = Math.floor(s / 60), r = s % 60;
+  const t = m ? (m + (r ? ':' + String(r).padStart(2, '0') : ' min')) : r + ' s';
+  return e.recupType === 'depart' ? 'départ toutes les ' + (m ? t : '0:' + String(r).padStart(2, '0')) : 'récup ' + t;
+}
+function longueurs(m) {
+  const b = LONGUEURS_BASSIN.find(x => x.id === D.bassin.longueur) || LONGUEURS_BASSIN[0];
+  const n = m / b.m;
+  return Number.isInteger(n) ? n + (n > 1 ? ' longueurs' : ' longueur') : '';
+}
+function totalSeance(s) { return s.exercices.reduce((t, e) => t + distanceTotale(e), 0); }
+
+/* ============================================================
+   3. Outils d'affichage
+   ============================================================ */
+const $ = s => document.querySelector(s);
+function h(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function toast(t) { const x = $('#toast'); x.textContent = t; x.classList.add('vu'); clearTimeout(x._t); x._t = setTimeout(() => x.classList.remove('vu'), 2600); }
+function ouvrirFeuille(html) {
+  fermerFeuille();
+  const v = document.createElement('div'); v.className = 'voile'; v.id = 'voile';
+  v.innerHTML = '<div class="feuille">' + html + '</div>';
+  v.addEventListener('click', e => { if (e.target === v) fermerFeuille(); });
+  document.body.appendChild(v); return v.firstChild;
+}
+function fermerFeuille() { const v = $('#voile'); if (v) v.remove(); }
+function confirmer(question, siOui) {
+  // Pas de fenêtre « confirm » du navigateur : une petite feuille à la place
+  const f = ouvrirFeuille('<h2>' + h(question) + '</h2><div class="actions"><button class="bouton danger" id="oui">Oui</button><button class="bouton clair" id="non">Non</button></div>');
+  f.querySelector('#oui').onclick = () => { fermerFeuille(); siOui(); };
+  f.querySelector('#non').onclick = fermerFeuille;
+}
+
+let onglet = 'bassin';
+document.querySelectorAll('#onglets button').forEach(b => b.onclick = () => { onglet = b.dataset.o; afficher(); });
+$('#date').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+function afficher() {
+  document.querySelectorAll('#onglets button').forEach(b => b.classList.toggle('actif', b.dataset.o === onglet));
+  ({ bassin: vueBassin, seances: vueSeances, exercices: vueExercices, nageurs: vueNageurs, reglages: vueReglages })[onglet]();
+}
+
+/* ============================================================
+   4. Écran BASSIN : réglages, lignes d'eau, nageurs, séance de chaque ligne
+   ============================================================ */
+function vueBassin() {
+  const B = D.bassin;
+  let html = '';
+  const jours = D.derniereSauvegarde ? (Date.now() - D.derniereSauvegarde) / 864e5 : 999;
+  if (jours > 7 && (D.nageurs.length || D.biblio.length > 20)) html += '<div class="alerte">💾 Pense à faire une sauvegarde (Réglages) : la dernière date de plus de 7 jours.</div>';
+  html += '<div class="barre"><span class="titre">Bassin</span>' + LONGUEURS_BASSIN.map(l => '<button class="puce' + (B.longueur === l.id ? ' actif' : '') + '" data-long="' + l.id + '">' + l.nom + '</button>').join('') + '</div>';
+  html += '<div class="barre"><span class="titre">Lignes d\'eau</span>' + [1, 2, 3, 4, 5, 6].map(n => '<button class="puce' + (B.lignes.length === n ? ' actif' : '') + '" data-nb="' + n + '">' + n + '</button>').join('') +
+    '<span style="flex:1"></span><button class="bouton clair" id="charger">📂 Groupe régulier</button><button class="bouton clair" id="garder">⭐ Garder ce groupe</button><button class="bouton clair" id="neuf">🧹 Vider</button></div>';
+  html += '<div class="lignes">' + B.lignes.map((L, i) => carteLigne(L, i)).join('') + '</div>';
+  html += '<datalist id="dl-nageurs">' + D.nageurs.map(n => '<option value="' + h(n.prenom) + '">').join('') + '</datalist>';
+  $('#vue').innerHTML = html;
+
+  document.querySelectorAll('[data-long]').forEach(b => b.onclick = () => { B.longueur = b.dataset.long; enregistrer(); vueBassin(); });
+  document.querySelectorAll('[data-nb]').forEach(b => b.onclick = () => {
+    const n = +b.dataset.nb;
+    while (B.lignes.length < n) B.lignes.push(ligneVide(B.lignes.length ? B.lignes[B.lignes.length - 1].niveau : 'debutant'));
+    if (B.lignes.length > n) {
+      const perdus = B.lignes.slice(n).reduce((t, L) => t + L.nageurs.length, 0);
+      if (perdus) { toast('Retire d\'abord les nageurs des lignes en trop'); return; }
+      B.lignes.length = n;
+    }
+    enregistrer(); vueBassin();
+  });
+  document.querySelectorAll('.ligne').forEach(el => {
+    const i = +el.dataset.i, L = B.lignes[i];
+    el.querySelector('.niv').onchange = e => { L.niveau = e.target.value; const s = D.seances.find(x => x.id === L.seanceId); if (s && s.niveau !== L.niveau) L.seanceId = ''; enregistrer(); vueBassin(); };
+    el.querySelector('.sea').onchange = e => { L.seanceId = e.target.value; L.faits = []; enregistrer(); vueBassin(); };
+    const inp = el.querySelector('.ajout input');
+    const ajouter = () => { const v = inp.value.trim(); if (!v) return; ajouterNageur(L, v); };
+    el.querySelector('.ajout button').onclick = ajouter;
+    inp.onkeydown = e => { if (e.key === 'Enter') ajouter(); };
+    el.querySelectorAll('[data-retire]').forEach(b => b.onclick = () => { L.nageurs = L.nageurs.filter(x => x !== b.dataset.retire); enregistrer(); vueBassin(); });
+    el.querySelectorAll('[data-fiche]').forEach(b => b.onclick = () => editerNageur(D.nageurs.find(n => n.id === b.dataset.fiche)));
+    const s = el.querySelector('.suivre'); if (s) s.onclick = () => suivreSeance(i);
+  });
+  $('#garder').onclick = garderGroupe;
+  $('#charger').onclick = chargerGroupe;
+  $('#neuf').onclick = () => confirmer('Vider toutes les lignes ?', () => { B.lignes = B.lignes.map(L => ligneVide(L.niveau)); enregistrer(); vueBassin(); });
+}
+
+function carteLigne(L, i) {
+  const n = niveau(L.niveau);
+  const seances = D.seances.filter(s => s.niveau === L.niveau);
+  const s = D.seances.find(x => x.id === L.seanceId);
+  let html = '<div class="ligne" data-i="' + i + '" style="--c:' + n.couleur + '">';
+  html += '<h3><span class="emoji">' + n.emoji + '</span>Ligne ' + (i + 1) + '</h3>';
+  html += '<select class="niv">' + NIVEAUX.map(x => '<option value="' + x.id + '"' + (x.id === L.niveau ? ' selected' : '') + '>' + x.nom + ' · ' + x.animal + '</option>').join('') + '</select>';
+  html += '<select class="sea"><option value="">— Choisir la séance —</option>' + seances.map(x => '<option value="' + x.id + '"' + (x.id === L.seanceId ? ' selected' : '') + '>' + h(x.titre) + ' · ' + totalSeance(x) + ' m</option>').join('') + '</select>';
+  html += '<div class="nageurs">' + L.nageurs.map(nid => {
+    const f = D.nageurs.find(x => x.id === nid); if (!f) return '';
+    return '<span class="nageur" style="--c:' + niveau(f.niveau).couleur + '"><span data-fiche="' + f.id + '">' + h(f.prenom) + '</span><button data-retire="' + f.id + '" aria-label="Retirer">✕</button></span>';
+  }).join('') + '</div>';
+  html += '<div class="ajout"><input list="dl-nageurs" placeholder="Prénom ou pseudo" autocomplete="off" enterkeyhint="done"><button class="bouton">＋</button></div>';
+  if (s) html += '<button class="bouton suivre">▶ Suivre la séance (' + (L.faits || []).length + '/' + s.exercices.length + ')</button>';
+  return html + '</div>';
+}
+
+function ajouterNageur(L, prenom) {
+  // Un nom nouveau crée sa fiche ; un nom connu est retrouvé (volet 11 §4)
+  let f = D.nageurs.find(n => n.prenom.toLowerCase() === prenom.toLowerCase());
+  if (!f) { f = { id: id(), prenom: prenom, niveau: L.niveau, note: '' }; D.nageurs.push(f); toast('Nouvelle fiche : ' + prenom); }
+  D.bassin.lignes.forEach(x => x.nageurs = x.nageurs.filter(n => n !== f.id)); // un nageur n'est que dans une ligne
+  L.nageurs.push(f.id); enregistrer(); vueBassin();
+  setTimeout(() => { const el = document.querySelectorAll('.ligne .ajout input')[D.bassin.lignes.indexOf(L)]; if (el) el.focus(); }, 30);
+}
+
+function garderGroupe() {
+  const f = ouvrirFeuille('<h2>Garder ce groupe régulier</h2><div class="champ"><label>Nom du groupe</label><input type="text" id="nom" placeholder="ex. Mardi soir adultes"></div><p class="aide">La prochaine fois, tu le recharges et tu n\'as plus qu\'à retirer les absents.</p><div class="actions"><button class="bouton" id="ok">Garder</button><button class="bouton clair" id="ann">Annuler</button></div>');
+  f.querySelector('#ann').onclick = fermerFeuille;
+  f.querySelector('#ok').onclick = () => {
+    const nom = f.querySelector('#nom').value.trim(); if (!nom) return;
+    const g = D.groupes.find(x => x.nom === nom) || (D.groupes.push({ id: id(), nom: nom }), D.groupes[D.groupes.length - 1]);
+    g.bassin = D.bassin.longueur; g.lignes = copie(D.bassin.lignes).map(L => (L.faits = [], L));
+    enregistrer(); fermerFeuille(); toast('Groupe « ' + nom + ' » gardé');
+  };
+}
+function chargerGroupe() {
+  if (!D.groupes.length) { toast('Aucun groupe gardé pour l\'instant'); return; }
+  const f = ouvrirFeuille('<h2>Groupes réguliers<button class="bouton clair fermer">✕</button></h2><div class="liste">' + D.groupes.map(g =>
+    '<div class="item"><div class="txt"><b>' + h(g.nom) + '</b><small>' + g.lignes.length + ' ligne(s) · ' + g.lignes.reduce((t, L) => t + L.nageurs.length, 0) + ' nageurs</small></div><button class="bouton" data-g="' + g.id + '">Charger</button><button class="bouton danger" data-sup="' + g.id + '">🗑</button></div>').join('') + '</div>');
+  f.querySelector('.fermer').onclick = fermerFeuille;
+  f.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
+    const g = D.groupes.find(x => x.id === b.dataset.g);
+    D.bassin.longueur = g.bassin; D.bassin.lignes = copie(g.lignes);
+    enregistrer(); fermerFeuille(); vueBassin(); toast('Retire les absents d\'un ✕');
+  });
+  f.querySelectorAll('[data-sup]').forEach(b => b.onclick = () => confirmer('Supprimer ce groupe ?', () => { D.groupes = D.groupes.filter(x => x.id !== b.dataset.sup); enregistrer(); }));
+}
+
+/* Séance suivie au bord du bassin : gros caractères, on coche au fur et à mesure */
+function suivreSeance(i) {
+  const L = D.bassin.lignes[i], s = D.seances.find(x => x.id === L.seanceId), n = niveau(s.niveau);
+  L.faits = L.faits || [];
+  const d = document.createElement('div'); d.className = 'suivi'; d.style.setProperty('--c', n.couleur);
+  const dessiner = () => {
+    const fait = s.exercices.filter(e => L.faits.includes(e.id)).reduce((t, e) => t + distanceTotale(e), 0);
+    const courant = s.exercices.find(e => !L.faits.includes(e.id));
+    d.innerHTML = '<div class="entete"><span class="emoji">' + n.emoji + '</span><div><h2>Ligne ' + (i + 1) + ' · ' + h(s.titre) + '</h2><div class="aide">' + h(s.objectif) + '</div></div>' +
+      '<div class="compteur">' + fait + ' / ' + totalSeance(s) + ' m<br><button class="bouton clair" id="fin">✕ Fermer</button></div></div>' +
+      s.exercices.map(e => {
+        const ok = L.faits.includes(e.id);
+        const lg = e.parties.length === 1 ? longueurs(e.parties[0].d) : '';
+        return '<div class="etape' + (ok ? ' fait' : '') + (e === courant ? ' courante' : '') + '" data-e="' + e.id + '"><button class="coche">' + (ok ? '✓' : '') + '</button><div class="txt">' +
+          '<div class="bloc">' + (e.technique ? 'Bloc technique · ' : '') + h(e.bloc) + '</div><div class="libelle">' + h(texteExercice(e, n.abrege)) + '</div>' +
+          '<div class="details"><span class="etiquette">' + h(texteRecup(e) || '–') + '</span>' + (lg ? '<span class="etiquette">' + lg + (e.parties.length === 1 && e.reps > 1 ? ' par ' + e.parties[0].d : '') + '</span>' : '') + (e.reussi ? 'Réussi si : ' + h(e.reussi) : '') + '</div>' +
+          (e.consigne ? '<div class="consigne">« ' + h(e.consigne) + ' »</div>' : '') + '</div></div>';
+      }).join('');
+    d.querySelector('#fin').onclick = () => { d.remove(); vueBassin(); };
+    d.querySelectorAll('.etape').forEach(el => el.querySelector('.coche').onclick = () => {
+      const k = el.dataset.e; L.faits = L.faits.includes(k) ? L.faits.filter(x => x !== k) : L.faits.concat(k);
+      enregistrer(); dessiner();
+      const c = d.querySelector('.courante'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
+  document.body.appendChild(d); dessiner();
+  // L'écran reste allumé pendant la séance (si l'appareil le permet)
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+}
+
+/* ============================================================
+   5. Écran SÉANCES : liste par niveau, modification
+   ============================================================ */
+function vueSeances() {
+  let html = '<div class="barre"><h2 style="margin:0">Séances</h2><span style="flex:1"></span><button class="bouton" id="nouvelle">＋ Nouvelle séance</button></div>';
+  NIVEAUX.forEach(n => {
+    const ss = D.seances.filter(s => s.niveau === n.id);
+    html += '<h2 style="font-size:16px;color:' + n.couleur + '">' + n.emoji + ' ' + n.nom + ' · ' + n.animal + '</h2><div class="liste">';
+    html += ss.length ? ss.map(s => '<div class="item" style="--c:' + n.couleur + '" data-s="' + s.id + '"><div class="txt"><b>' + h(s.titre) + '</b><small>' + s.exercices.length + ' exercices · ' + totalSeance(s) + ' m · ' + h(s.objectif) + '</small></div><span>›</span></div>').join('') : '<div class="aide" style="margin:0 0 10px 6px">Aucune séance</div>';
+    html += '</div>';
+  });
+  $('#vue').innerHTML = html;
+  $('#nouvelle').onclick = () => { const s = { id: id(), titre: 'Nouvelle séance', niveau: 'debutant', objectif: '', exercices: [] }; D.seances.push(s); enregistrer(); editerSeance(s); };
+  document.querySelectorAll('[data-s]').forEach(el => el.onclick = () => editerSeance(D.seances.find(s => s.id === el.dataset.s)));
+}
+
+function editerSeance(s) {
+  const n = niveau(s.niveau);
+  const f = ouvrirFeuille(
+    '<h2>' + n.emoji + ' Séance<button class="bouton clair fermer">✕</button></h2>' +
+    '<div class="champ"><label>Titre</label><input type="text" id="titre" value="' + h(s.titre) + '"></div>' +
+    '<div class="champ"><label>Niveau</label><div class="choix">' + NIVEAUX.map(x => '<button class="puce' + (x.id === s.niveau ? ' actif' : '') + '" data-niv="' + x.id + '">' + x.emoji + ' ' + x.nom + '</button>').join('') + '</div></div>' +
+    '<div class="champ"><label>Objectif</label><textarea id="obj">' + h(s.objectif) + '</textarea></div>' +
+    '<h2 style="font-size:17px">Exercices · ' + totalSeance(s) + ' m</h2><div class="liste">' +
+    (s.exercices.map((e, k) => '<div class="item" style="--c:' + n.couleur + '"><div class="ordre"><button data-haut="' + k + '">▲</button><button data-bas="' + k + '">▼</button></div><div class="txt" data-ex="' + k + '"><small>' + (e.technique ? 'Bloc technique · ' : '') + h(e.bloc) + '</small><b>' + h(texteExercice(e, n.abrege)) + '</b><small>' + h(texteRecup(e)) + ' · ' + distanceTotale(e) + ' m</small></div><span data-ex="' + k + '">✏️</span></div>').join('') || '<div class="vide">Pas encore d\'exercice</div>') +
+    '</div><div class="actions"><button class="bouton" id="plus">＋ Nouvel exercice</button><button class="bouton clair" id="biblio">🧰 Depuis la bibliothèque</button></div>' +
+    '<div class="actions"><button class="bouton clair" id="dupli">⧉ Dupliquer la séance</button><button class="bouton danger droite" id="sup">🗑 Supprimer</button></div>');
+  const garder = () => { s.titre = f.querySelector('#titre').value.trim() || 'Sans titre'; s.objectif = f.querySelector('#obj').value.trim(); enregistrer(); };
+  f.querySelector('.fermer').onclick = () => { garder(); fermerFeuille(); afficher(); };
+  f.querySelector('#titre').onchange = garder; f.querySelector('#obj').onchange = garder;
+  f.querySelectorAll('[data-niv]').forEach(b => b.onclick = () => { garder(); s.niveau = b.dataset.niv; enregistrer(); editerSeance(s); });
+  f.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => { garder(); editerExercice(s.exercices[+b.dataset.ex], { seance: s }); });
+  f.querySelectorAll('[data-haut]').forEach(b => b.onclick = () => { const k = +b.dataset.haut; if (k > 0) { garder(); [s.exercices[k - 1], s.exercices[k]] = [s.exercices[k], s.exercices[k - 1]]; enregistrer(); editerSeance(s); } });
+  f.querySelectorAll('[data-bas]').forEach(b => b.onclick = () => { const k = +b.dataset.bas; if (k < s.exercices.length - 1) { garder(); [s.exercices[k + 1], s.exercices[k]] = [s.exercices[k], s.exercices[k + 1]]; enregistrer(); editerSeance(s); } });
+  f.querySelector('#plus').onclick = () => { garder(); editerExercice(exerciceVide(), { seance: s, nouveau: true }); };
+  f.querySelector('#biblio').onclick = () => { garder(); choisirDansBiblio(s); };
+  f.querySelector('#dupli').onclick = () => { garder(); const c = copie(s); c.id = id(); c.titre += ' (copie)'; c.exercices.forEach(e => e.id = id()); D.seances.push(c); enregistrer(); editerSeance(c); toast('Séance dupliquée'); };
+  f.querySelector('#sup').onclick = () => confirmer('Supprimer la séance « ' + s.titre + ' » ?', () => { D.seances = D.seances.filter(x => x !== s); D.bassin.lignes.forEach(L => { if (L.seanceId === s.id) L.seanceId = ''; }); enregistrer(); afficher(); });
+}
+
+function choisirDansBiblio(s) {
+  const f = ouvrirFeuille('<h2>🧰 Choisir un exercice<button class="bouton clair fermer">✕</button></h2><div class="barre"><input class="recherche" id="q" placeholder="Chercher (ex. pull-boy, brasse, rattrapé)"></div><div class="liste" id="res"></div>');
+  const abrege = niveau(s.niveau).abrege;
+  const liste = () => {
+    const q = f.querySelector('#q').value.toLowerCase();
+    const r = D.biblio.filter(e => !q || (e.bloc + ' ' + texteExercice(e, false)).toLowerCase().includes(q));
+    f.querySelector('#res').innerHTML = r.map(e => '<div class="item" data-b="' + e.id + '"><div class="txt"><small>' + h(e.bloc) + '</small><b>' + h(texteExercice(e, abrege)) + '</b><small>' + h(texteRecup(e)) + '</small></div><button class="bouton">＋</button></div>').join('') || '<div class="vide">Rien trouvé</div>';
+    f.querySelectorAll('[data-b]').forEach(el => el.onclick = () => {
+      const e = copie(D.biblio.find(x => x.id === el.dataset.b)); e.id = id(); s.exercices.push(e); enregistrer(); toast('Ajouté à la séance'); editerSeance(s);
+    });
+  };
+  f.querySelector('#q').oninput = liste; f.querySelector('.fermer').onclick = () => editerSeance(s); liste();
+}
+
+/* ============================================================
+   6. ÉDITEUR D'EXERCICE : répétitions, parties (distance, nage, forme, variantes), récup, consignes
+   ============================================================ */
+function exerciceVide() { return { id: id(), bloc: '', reps: 1, parties: [{ d: 50, nage: 'crawl', forme: 'complete', educ: '', vars: {} }], recup: 20, recupType: 'repos', reussi: '', consigne: '', technique: false }; }
+
+function editerExercice(orig, ctx) {
+  const e = copie(orig);           // on travaille sur une copie : rien ne change tant qu'on n'a pas touché « Enregistrer »
+  const abrege = ctx.seance ? niveau(ctx.seance.niveau).abrege : false;
+  const dessiner = () => {
+    const f = ouvrirFeuille(
+      '<h2>' + (ctx.nouveau ? 'Nouvel exercice' : 'Modifier l\'exercice') + '<button class="bouton clair fermer">✕</button></h2>' +
+      '<div class="apercu">' + h(texteExercice(e, abrege)) + '<small>' + h(texteRecup(e)) + ' · ' + distanceTotale(e) + ' m au total</small></div>' +
+      '<div class="champ"><label>Nom du bloc</label><input type="text" id="bloc" value="' + h(e.bloc) + '" placeholder="ex. Échauffement, Crawl rattrapé…"></div>' +
+      '<div class="champ"><button class="puce' + (e.technique ? ' actif' : '') + '" id="tech">Bloc technique</button></div>' +
+      '<div class="champ"><label>Répétitions</label>' + pas('reps', e.reps + ' x') + ' ' + [1, 2, 3, 4, 6, 8, 10].map(n => '<button class="puce petit" data-reps="' + n + '">' + n + '</button>').join(' ') + '</div>' +
+      e.parties.map((pa, k) => partieHtml(pa, k, e.parties.length)).join('') +
+      '<button class="bouton clair" id="partie">＋ Enchaîner une autre partie (ex. 25 éducatif + 50 complet)</button>' +
+      '<div class="champ" style="margin-top:12px"><label>Récupération</label><div class="choix" style="margin-bottom:6px"><button class="puce' + (e.recupType === 'repos' ? ' actif' : '') + '" data-rt="repos">Temps de repos</button><button class="puce' + (e.recupType === 'depart' ? ' actif' : '') + '" data-rt="depart">Départ toutes les…</button></div>' +
+      pas('recup', texteRecup(e).replace('récup ', '').replace('départ toutes les ', '') || '0 s') + ' ' + (e.recupType === 'depart' ? [60, 75, 90, 105, 120] : [0, 10, 15, 20, 30, 45, 60]).map(n => '<button class="puce petit" data-rec="' + n + '">' + (n >= 60 ? Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0') : n + ' s') + '</button>').join(' ') + '</div>' +
+      '<div class="champ"><label>Réussi si…</label><textarea id="reussi">' + h(e.reussi) + '</textarea></div>' +
+      '<div class="champ"><label>Consigne</label><textarea id="consigne">' + h(e.consigne) + '</textarea></div>' +
+      '<div class="actions"><button class="bouton ok" id="ok">✓ Enregistrer</button>' + (ctx.seance ? '<button class="bouton clair" id="versbib">🧰 Copier dans la bibliothèque</button>' : '') +
+      (ctx.nouveau ? '' : '<button class="bouton danger droite" id="sup">🗑 Supprimer</button>') + '</div>');
+    const lireTextes = () => { e.bloc = f.querySelector('#bloc').value.trim(); e.reussi = f.querySelector('#reussi').value.trim(); e.consigne = f.querySelector('#consigne').value.trim(); f.querySelectorAll('[data-educ]').forEach(i => e.parties[+i.dataset.educ].educ = i.value.trim()); };
+    const re = () => { lireTextes(); const y = f.scrollTop; dessiner(); $('#voile .feuille').scrollTop = y; };
+    f.querySelector('.fermer').onclick = () => retour();
+    f.querySelector('#tech').onclick = () => { e.technique = !e.technique; re(); };
+    f.querySelector('[data-moins=reps]').onclick = () => { e.reps = Math.max(1, e.reps - 1); re(); };
+    f.querySelector('[data-plus=reps]').onclick = () => { e.reps++; re(); };
+    f.querySelectorAll('[data-reps]').forEach(b => b.onclick = () => { e.reps = +b.dataset.reps; re(); });
+    f.querySelector('[data-moins=recup]').onclick = () => { e.recup = Math.max(0, e.recup - 5); re(); };
+    f.querySelector('[data-plus=recup]').onclick = () => { e.recup += 5; re(); };
+    f.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => { e.recup = +b.dataset.rec; re(); });
+    f.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { e.recupType = b.dataset.rt; if (e.recupType === 'depart' && e.recup < 30) e.recup = 90; re(); });
+    f.querySelector('#partie').onclick = () => { e.parties.push({ d: 50, nage: e.parties[0].nage, forme: 'complete', educ: '', vars: {} }); re(); };
+    // Réglages de chaque partie
+    f.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+      const pa = e.parties[+b.dataset.k], a = b.dataset.a, v = b.dataset.v;
+      if (a === 'd') pa.d = +v;
+      if (a === 'dm') pa.d = Math.max(5, pa.d - 25 >= 5 ? pa.d - 25 : pa.d - 5);
+      if (a === 'dp') pa.d += 25;
+      if (a === 'nage') pa.nage = v;
+      if (a === 'forme') { pa.forme = v; if (v !== 'educatif') pa.educ = ''; }
+      if (a === 'educsugg') pa.educ = v;
+      if (a === 'var') { if (v in pa.vars) delete pa.vars[v]; else { const vv = toutesVariantes().find(x => x.id === v); pa.vars[v] = vv.options.length ? '' : true; } }
+      if (a === 'opt') { const [vid, i] = v.split('|'); const vv = toutesVariantes().find(x => x.id === vid); pa.vars[vid] = vv.options[+i]; }
+      if (a === 'sup') e.parties.splice(+b.dataset.k, 1);
+      if (a === 'nouvvar') { lireTextes(); nouvelleVariante(() => dessiner()); return; }
+      re();
+    });
+    f.querySelector('#ok').onclick = () => {
+      lireTextes();
+      // Une variante à préciser (ex. pull-boy) doit avoir sa position
+      const manque = e.parties.some(pa => Object.keys(pa.vars).some(k => pa.vars[k] === ''));
+      if (manque) { toast('Précise la position (ex. pull-boy : haut, genoux ou bas)'); return; }
+      if (!e.bloc) e.bloc = texteExercice(e, false);
+      Object.assign(orig, e);
+      if (ctx.nouveau) (ctx.seance ? ctx.seance.exercices : D.biblio).push(orig);
+      enregistrer(); toast('Enregistré'); retour();
+    };
+    const vb = f.querySelector('#versbib'); if (vb) vb.onclick = () => { lireTextes(); const c = copie(e); c.id = id(); D.biblio.push(c); enregistrer(); toast('Copié dans la bibliothèque'); };
+    const sp = f.querySelector('#sup'); if (sp) sp.onclick = () => confirmer('Supprimer cet exercice ?', () => {
+      if (ctx.seance) ctx.seance.exercices = ctx.seance.exercices.filter(x => x !== orig); else D.biblio = D.biblio.filter(x => x !== orig);
+      enregistrer(); retour();
+    });
+  };
+  const retour = () => { if (ctx.seance) editerSeance(ctx.seance); else { fermerFeuille(); afficher(); } };
+  dessiner();
+}
+function pas(nom, valeur) { return '<span class="pas"><button data-moins="' + nom + '">−</button><output>' + h(valeur) + '</output><button data-plus="' + nom + '">＋</button></span>'; }
+
+function partieHtml(pa, k, nb) {
+  const b = (a, v, txt, actif, petit) => '<button class="puce' + (petit ? ' petit' : '') + (actif ? ' actif' : '') + '" data-k="' + k + '" data-a="' + a + '" data-v="' + h(v) + '">' + h(txt) + '</button>';
+  let html = '<div class="partie"><div class="tete">' + (nb > 1 ? 'Partie ' + (k + 1) : 'Exercice') + (nb > 1 ? '<button class="bouton danger" data-k="' + k + '" data-a="sup">Retirer</button>' : '') + '</div>';
+  html += '<div class="champ"><label>Distance</label><span class="pas"><button data-k="' + k + '" data-a="dm">−</button><output>' + pa.d + ' m</output><button data-k="' + k + '" data-a="dp">＋</button></span> ' +
+    [25, 50, 75, 100, 150, 200, 400].map(d => b('d', d, d, pa.d === d, true)).join(' ') + '</div>';
+  html += '<div class="champ"><label>Nage</label><div class="choix">' + NAGES.map(n => b('nage', n.id, n.nom, pa.nage === n.id)).join('') + '</div></div>';
+  html += '<div class="champ"><label>Forme</label><div class="choix">' + FORMES.map(x => b('forme', x.id, x.nom, pa.forme === x.id)).join('') + '</div>';
+  if (pa.forme === 'educatif') html += '<div class="sous"><input type="text" data-educ="' + k + '" value="' + h(pa.educ) + '" placeholder="Quel éducatif ?" style="width:100%;min-height:42px;font:17px EB Garamond,serif;border:1px solid var(--filet);border-radius:8px;padding:0 8px;background:#fffaf0;margin:4px 0"><div class="choix">' + tousEducatifs().map(t => b('educsugg', t, t, pa.educ === t, true)).join('') + '</div></div>';
+  html += '</div><div class="champ"><label>Variantes et matériel</label><div class="choix">' + toutesVariantes().map(v => b('var', v.id, v.nom, v.id in pa.vars)).join('') + b('nouvvar', '', '＋ Autre…', false) + '</div>';
+  Object.keys(pa.vars).forEach(vid => {
+    const v = toutesVariantes().find(x => x.id === vid); if (!v || !v.options.length) return;
+    html += '<div class="sous"><span class="aide">' + h(v.nom) + (pa.vars[vid] === '' ? ' : précise' + (vid === 'pullboy' ? ' la position' : '') + ' 👇' : '') + '</span><div class="choix">' + v.options.map((o, i) => b('opt', vid + '|' + i, o, pa.vars[vid] === o, true)).join('') + '</div></div>';
+  });
+  return html + '</div></div>';
+}
+
+function nouvelleVariante(apres) {
+  const f = ouvrirFeuille('<h2>Nouvelle variante</h2><div class="champ"><label>Nom</label><input type="text" id="nom" placeholder="ex. Parachute"></div><div class="champ"><label>Positions ou réglages (facultatif, séparés par des virgules)</label><input type="text" id="opts" placeholder="ex. petit, grand"></div><div class="actions"><button class="bouton" id="ok">Ajouter</button><button class="bouton clair" id="ann">Annuler</button></div>');
+  f.querySelector('#ann').onclick = apres;
+  f.querySelector('#ok').onclick = () => {
+    const nom = f.querySelector('#nom').value.trim(); if (!nom) return;
+    D.variantesPerso.push({ id: 'v-' + id(), nom: nom, options: f.querySelector('#opts').value.split(',').map(x => x.trim()).filter(Boolean) });
+    enregistrer(); toast('Variante ajoutée'); apres();
+  };
+}
+
+/* ============================================================
+   7. Écran EXERCICES (bibliothèque)
+   ============================================================ */
+let filtreNage = '';
+function vueExercices() {
+  let html = '<div class="barre"><h2 style="margin:0">Bibliothèque d\'exercices</h2><span style="flex:1"></span><button class="bouton" id="nouveau">＋ Nouvel exercice</button></div>' +
+    '<div class="barre"><input class="recherche" id="q" placeholder="Chercher (ex. pull-boy, rattrapé, échauffement)">' +
+    ['', ...NAGES.map(n => n.id)].map(n => '<button class="puce petit' + (filtreNage === n ? ' actif' : '') + '" data-fn="' + n + '">' + (n ? NAGES.find(x => x.id === n).nom : 'Toutes') + '</button>').join('') + '</div><div class="liste" id="res"></div>';
+  $('#vue').innerHTML = html;
+  const liste = () => {
+    const q = $('#q').value.toLowerCase();
+    const r = D.biblio.filter(e => (!filtreNage || e.parties.some(p => p.nage === filtreNage)) && (!q || (e.bloc + ' ' + texteExercice(e, false) + ' ' + e.consigne).toLowerCase().includes(q)));
+    $('#res').innerHTML = r.map(e => '<div class="item" data-b="' + e.id + '"><div class="txt"><small>' + (e.technique ? 'Bloc technique · ' : '') + h(e.bloc) + '</small><b>' + h(texteExercice(e, false)) + '</b><small>' + h(texteRecup(e)) + ' · ' + distanceTotale(e) + ' m</small></div><span>✏️</span></div>').join('') || '<div class="vide">Aucun exercice</div>';
+    document.querySelectorAll('[data-b]').forEach(el => el.onclick = () => editerExercice(D.biblio.find(x => x.id === el.dataset.b), {}));
+  };
+  $('#q').oninput = liste;
+  document.querySelectorAll('[data-fn]').forEach(b => b.onclick = () => { filtreNage = b.dataset.fn; vueExercices(); });
+  $('#nouveau').onclick = () => editerExercice(exerciceVide(), { nouveau: true });
+  liste();
+}
+
+/* ============================================================
+   8. Écran NAGEURS : fiches (prénom ou pseudo, niveau, note)
+   ============================================================ */
+function vueNageurs() {
+  let html = '<div class="barre"><h2 style="margin:0">Nageurs</h2><span style="flex:1"></span><button class="bouton" id="nouveau">＋ Nouveau nageur</button></div>' +
+    '<p class="aide">Prénom ou pseudo seulement : pas de nom de famille, de date de naissance ni d\'info de santé. Tout reste sur cet appareil.</p><div class="liste">';
+  const tri = D.nageurs.slice().sort((a, b) => NIVEAUX.findIndex(n => n.id === a.niveau) - NIVEAUX.findIndex(n => n.id === b.niveau) || a.prenom.localeCompare(b.prenom));
+  html += tri.map(f => { const n = niveau(f.niveau); return '<div class="item" style="--c:' + n.couleur + '" data-n="' + f.id + '"><span class="emoji">' + n.emoji + '</span><div class="txt"><b>' + h(f.prenom) + '</b><small>' + n.nom + (f.note ? ' · ' + h(f.note) : '') + '</small></div><span>✏️</span></div>'; }).join('') || '<div class="vide">Aucun nageur. Ils se créent aussi tout seuls quand tu tapes un prénom dans une ligne.</div>';
+  $('#vue').innerHTML = html + '</div>';
+  $('#nouveau').onclick = () => editerNageur(null);
+  document.querySelectorAll('[data-n]').forEach(el => el.onclick = () => editerNageur(D.nageurs.find(x => x.id === el.dataset.n)));
+}
+function editerNageur(f0) {
+  const f = f0 || { id: id(), prenom: '', niveau: 'debutant', note: '' };
+  let niv = f.niveau;
+  const w = ouvrirFeuille('<h2>' + (f0 ? 'Fiche nageur' : 'Nouveau nageur') + '<button class="bouton clair fermer">✕</button></h2>' +
+    '<div class="champ"><label>Prénom ou pseudo</label><input type="text" id="prenom" value="' + h(f.prenom) + '"></div>' +
+    '<div class="champ"><label>Niveau</label><div class="choix">' + NIVEAUX.map(x => '<button class="puce' + (x.id === niv ? ' actif' : '') + '" data-niv="' + x.id + '">' + x.emoji + ' ' + x.nom + '</button>').join('') + '</div></div>' +
+    '<div class="champ"><label>Note (progrès, point à travailler)</label><textarea id="note">' + h(f.note) + '</textarea></div>' +
+    '<div class="actions"><button class="bouton ok" id="ok">✓ Enregistrer</button>' + (f0 ? '<button class="bouton danger droite" id="sup">🗑 Supprimer la fiche</button>' : '') + '</div>');
+  w.querySelector('.fermer').onclick = () => { fermerFeuille(); afficher(); };
+  w.querySelectorAll('[data-niv]').forEach(b => b.onclick = () => { niv = b.dataset.niv; w.querySelectorAll('[data-niv]').forEach(x => x.classList.toggle('actif', x === b)); });
+  w.querySelector('#ok').onclick = () => {
+    const p = w.querySelector('#prenom').value.trim(); if (!p) return;
+    f.prenom = p; f.niveau = niv; f.note = w.querySelector('#note').value.trim();
+    if (!f0) D.nageurs.push(f); enregistrer(); fermerFeuille(); afficher();
+  };
+  const s = w.querySelector('#sup'); if (s) s.onclick = () => confirmer('Supprimer la fiche de ' + f.prenom + ' ?', () => {
+    D.nageurs = D.nageurs.filter(x => x !== f); D.bassin.lignes.forEach(L => L.nageurs = L.nageurs.filter(x => x !== f.id)); D.groupes.forEach(g => g.lignes.forEach(L => L.nageurs = L.nageurs.filter(x => x !== f.id)));
+    enregistrer(); afficher();
+  });
+}
+
+/* ============================================================
+   9. RÉGLAGES : sauvegarde dans un fichier, restauration, remise à zéro
+   ============================================================ */
+function vueReglages() {
+  const d = D.derniereSauvegarde ? new Date(D.derniereSauvegarde).toLocaleString('fr-FR') : 'jamais';
+  $('#vue').innerHTML = '<h2>Réglages</h2>' +
+    '<div class="carte"><b>💾 Sauvegarde</b><p class="aide">Tout est gardé sur cet appareil. Une fois par semaine, crée un fichier de sauvegarde (rangé dans « Fichiers » sur l\'iPad). Il sert aussi à passer tes séances sur un autre appareil. Dernière sauvegarde : ' + d + '.</p>' +
+    '<div class="actions"><button class="bouton" id="sauver">💾 Sauvegarder dans un fichier</button><label class="bouton clair" style="display:inline-flex;align-items:center">📂 Restaurer un fichier<input type="file" id="fichier" accept=".json,application/json" style="display:none"></label></div></div>' +
+    '<div class="carte"><b>🧩 Variantes ajoutées à la main</b><div class="liste" style="margin-top:8px">' + (D.variantesPerso.map(v => '<div class="item"><div class="txt"><b>' + h(v.nom) + '</b><small>' + h(v.options.join(', ')) + '</small></div><button class="bouton danger" data-sv="' + v.id + '">🗑</button></div>').join('') || '<div class="aide">Aucune. On en ajoute avec « ＋ Autre… » dans un exercice.</div>') + '</div></div>' +
+    '<div class="carte"><b>Remise à zéro</b><p class="aide">Efface tout ce qui est sur cet appareil et remet les séances de départ. Fais une sauvegarde avant.</p><button class="bouton danger" id="raz">Tout effacer</button></div>' +
+    '<p class="aide">Version ' + VERSION_APPLI + ' · coût 0 € · ' + D.seances.length + ' séances · ' + D.biblio.length + ' exercices · ' + D.nageurs.length + ' nageurs</p>';
+  $('#sauver').onclick = () => {
+    D.derniereSauvegarde = Date.now(); enregistrer();
+    const blob = new Blob([JSON.stringify(D, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = 'bord-de-bassin-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove();
+    toast('Fichier créé'); vueReglages();
+  };
+  $('#fichier').onchange = ev => {
+    const fi = ev.target.files[0]; if (!fi) return;
+    fi.text().then(t => {
+      const d = JSON.parse(t); if (!d.seances || !d.biblio) throw new Error('format');
+      confirmer('Remplacer ce qui est sur l\'appareil par ce fichier ?', () => { D = Object.assign(neuf(), d); enregistrer(); toast('Restauré'); afficher(); });
+    }).catch(() => toast('⚠️ Ce fichier n\'est pas une sauvegarde Bord de bassin'));
+  };
+  document.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { D.variantesPerso = D.variantesPerso.filter(v => v.id !== b.dataset.sv); enregistrer(); vueReglages(); });
+  $('#raz').onclick = () => confirmer('Tout effacer sur cet appareil ?', () => { localStorage.removeItem(CLE); D = charger(); enregistrer(); afficher(); });
+}
+
+afficher();
+enregistrer();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
