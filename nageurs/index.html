@@ -318,6 +318,22 @@ function noterVolume(ids, e, fait, ou) {
 }
 function volumeDe(f, depuis) { return (f.volume || []).filter(v => !depuis || v.date >= depuis).reduce((t, v) => t + v.m, 0); }
 
+/* Coups de bras : comptés par les nageurs eux-mêmes sur UNE longueur ; on note le chiffre de chacun */
+function coupsDeBras(ids, e) {
+  const nage = e ? e.parties[0].nage : 'crawl', lg = (LONGUEURS_BASSIN.find(l => l.id === D.bassin.longueur) || {}).nom || '';
+  const gens = ids.map(fiche).filter(Boolean); if (!gens.length) { toast('Ajoute d\'abord les nageurs'); return; }
+  const f = ouvrirFeuille('<h2>✋ Coups de bras (1 longueur de ' + h(lg) + ')<button class="bouton clair fermer">✕</button></h2><p class="aide">Chaque nageur compte ses coups de bras sur une longueur et te donne son chiffre.</p>' +
+    '<div class="champ"><label>Nage</label><select class="menu" id="cbN">' + options(NAGES.filter(n => n.id !== 'choix').map(n => ({ v: n.id, t: n.nom })), nage) + '</select></div>' +
+    gens.map(g => '<div class="champ" style="display:flex;align-items:center;gap:12px"><label style="flex:1">' + h(nomCourt(g)) + '</label><input type="number" inputmode="numeric" min="1" max="99" data-cb="' + g.id + '" style="width:120px;font-size:26px;padding:10px;border-radius:12px"></div>').join('') +
+    '<div class="actions"><button class="bouton ok" id="ok">✓ Noter</button></div>');
+  f.querySelector('.fermer').onclick = fermerFeuille;
+  f.querySelector('#ok').onclick = () => {
+    const date = new Date().toISOString().slice(0, 10), n = f.querySelector('#cbN').value; let k = 0;
+    f.querySelectorAll('[data-cb]').forEach(i => { const v = +i.value; if (v > 0) { const g = fiche(i.dataset.cb); g.coups = (g.coups || []).concat({ date: date, nage: n, bassin: D.bassin.longueur, n: v }); k++; } });
+    enregistrer(); fermerFeuille(); toast(k + ' coup(s) de bras noté(s)');
+  };
+}
+
 /* Remarque dictée sur un exercice : gardée DANS la séance (l'Oracle la remettra au propre quand la synchro existera) */
 function remarque(e, apres) {
   const f = ouvrirFeuille('<h2>🎤 Remarque sur l\'exercice<button class="bouton clair fermer">✕</button></h2><p class="aide">' + h(texteExercice(e, false)) + '</p>' +
@@ -394,7 +410,7 @@ function dessinerExo() {
   }
   html += '<div class="points">' + S.exercices.map((x, k) => '<i class="' + (S.faits.includes(x.id) ? 'fait ' : '') + (k === C.idx ? 'ici' : '') + '"></i>').join('') + '</div>';
   html += '<div class="actions-exo">' + (e ? '<button class="bouton ok" id="fait">✓ Fait, suivant</button><button class="bouton clair" id="modif">✏️ Modifier</button><button class="bouton clair" id="rempl">⇄ Remplacer</button>' : '') +
-    '<button class="bouton clair" id="ajout">＋ Ajouter ici</button>' + (e ? '<button class="bouton clair" id="rq">🎤 Remarque</button><button class="bouton danger" id="retir">🗑</button>' : '') + '</div>';
+    '<button class="bouton clair" id="ajout">＋ Ajouter ici</button>' + (e ? '<button class="bouton clair" id="rq">🎤 Remarque</button><button class="bouton clair" id="cb">✋ Coups de bras</button><button class="bouton danger" id="retir">🗑</button>' : '') + '</div>';
   html += '<details class="deroule carte"><summary class="aide">Tout le déroulé</summary>' + S.exercices.map((x, k) => '<div class="ligne-exo' + (k === C.idx ? ' ici' : '') + '" data-k="' + k + '"><span class="v">' + (S.faits.includes(x.id) ? '✓' : '') + '</span>' + h(texteExercice(x, n.abrege)) + '</div>').join('') + '</details>';
   html += '<div class="actions"><button class="bouton" id="terminer">🏁 Terminer le cours</button><button class="bouton clair" id="garderS">💾 Garder cette séance dans Séances</button></div>';
   z.innerHTML = html;
@@ -407,6 +423,7 @@ function dessinerExo() {
     const c = $('#carteExo'); let x0 = null, y0 = 0;
     c.addEventListener('touchstart', ev => { x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY; }, { passive: true });
     c.addEventListener('touchend', ev => { if (x0 === null) return; const dx = ev.changedTouches[0].clientX - x0, dy = ev.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) aller(C.idx + (dx < 0 ? 1 : -1)); });
+    $('#cb').onclick = () => coupsDeBras(C.nageurs, e);
     $('#rq').onclick = () => remarque(e, t => { const src = D.seances.find(x => x.id === S.source); const o = src && src.exercices.find(x => x.id === e.id); if (o) { o.remarques = o.remarques || []; o.remarques.push({ date: new Date().toISOString().slice(0, 10), txt: t }); } dessinerExo(); });
     $('#fait').onclick = () => { if (!S.faits.includes(e.id)) { S.faits.push(e.id); noterVolume(C.nageurs, e, true, 'cours'); } enregistrer(); if (C.idx < S.exercices.length - 1) aller(C.idx + 1); else { dessinerExo(); toast('Séance terminée 🎉'); } };
     $('#modif').onclick = () => editerExercice(e, { apres: () => { fermerFeuille(); enregistrer(); dessinerExo(); changerExoChrono(e); }, abrege: n.abrege });
@@ -640,7 +657,7 @@ function suivreSeance(i) {
     const fait = s.exercices.filter(e => L.faits.includes(e.id)).reduce((t, e) => t + distanceTotale(e), 0);
     const courant = s.exercices.find(e => !L.faits.includes(e.id));
     d.innerHTML = '<div class="entete"><img class="avatar grand" style="--c:' + n.couleur + '" src="' + n.image + '" alt=""><div><h2>Ligne ' + (i + 1) + ' · ' + h(s.titre) + '</h2><div class="aide">' + h(s.objectif) + '</div></div>' +
-      '<div class="compteur">' + fait + ' / ' + totalSeance(s) + ' m<br><button class="bouton clair" id="chr">⏱ Chrono</button> <button class="bouton clair" id="fin">✕ Fermer</button></div></div><div id="zoneCh"></div>' +
+      '<div class="compteur">' + fait + ' / ' + totalSeance(s) + ' m<br><button class="bouton clair" id="chr">⏱ Chrono</button> <button class="bouton clair" id="cbG">✋</button> <button class="bouton clair" id="fin">✕ Fermer</button></div></div><div id="zoneCh"></div>' +
       s.exercices.map(e => {
         const ok = L.faits.includes(e.id);
         return '<div class="etape' + (ok ? ' fait' : '') + (e === courant ? ' courante' : '') + '" data-e="' + e.id + '"><button class="coche">' + (ok ? '✓' : '') + '</button><div class="txt">' +
@@ -650,6 +667,7 @@ function suivreSeance(i) {
       }).join('');
     d.querySelector('#fin').onclick = () => { arreterBoucle(); CH.zone = null; d.remove(); vueGroupe(); };
     const presents = () => L.nageurs.filter(fiche).filter(x => !(L.absents || []).includes(x));
+    d.querySelector('#cbG').onclick = () => coupsDeBras(presents(), courant || s.exercices[0]);
     d.querySelector('#chr').onclick = () => monterChrono(d.querySelector('#zoneCh'), presents(), courant || s.exercices[0]);
     d.querySelectorAll('[data-rq]').forEach(b => b.onclick = () => remarque(s.exercices.find(x => x.id === b.dataset.rq)));
     d.querySelectorAll('.etape').forEach(el => el.querySelector('.coche').onclick = () => {
@@ -831,6 +849,7 @@ function editerNageur(f0) {
     '<div class="champ mini"><label>Niveau (l\'animal suit)</label><select class="menu" id="niv">' + options(NIVEAUX.map(x => ({ v: x.id, t: x.nom + ' · ' + x.animal })), f.niveau) + '</select></div></div>' +
     '<div class="champ"><label>Note (progrès, point à travailler)</label><textarea id="note">' + h(f.note) + '</textarea></div>' +
     '<div class="carte"><b>🌊 Volume nagé</b> : ' + volumeDe(f, new Date().toISOString().slice(0, 7)) + ' m ce mois-ci · ' + volumeDe(f) + ' m en tout · environ ' + Math.round(volumeDe(f) / 1000 * KCAL_PAR_KM) + ' kcal en tout <span class="aide">(estimation grossière : ' + KCAL_PAR_KM + ' kcal par km)</span></div>' +
+    ((f.coups || []).length ? '<div class="champ"><label>✋ Coups de bras (sur 1 longueur)</label><table class="chronos">' + f.coups.slice(-8).reverse().map(c => '<tr><td>' + c.date.split('-').reverse().join('/') + '</td><td>' + texteNage(c.nage) + '</td><td><b>' + c.n + '</b></td><td class="aide">bassin ' + ((LONGUEURS_BASSIN.find(l => l.id === c.bassin) || {}).nom || '') + '</td></tr>').join('') + '</table></div>' : '') +
     (ch.length ? '<div class="champ"><label>Chronos</label><table class="chronos">' + ch.map(c => '<tr><td>' + c.date.split('-').reverse().join('/') + '</td><td>' + c.d + ' m ' + texteNage(c.nage) + '</td><td><b>' + (c.mode !== 'starter' ? (c.final ? chronoTxt(c.final) : 'incomplet') : c.temps.map(chronoTxt).join(' · ')) + '</b></td><td class="aide">' + (c.mode === 'test' ? '🎯 test · ' : '') + (c.mode !== 'starter' ? 'splits ' + c.splits.map(chronoTxt).join(' / ') : 'starter ' + mmss(c.inter)) + '</td></tr>').join('') + '</table></div>' : '') +
     '<div class="actions"><button class="bouton ok" id="ok">✓ Enregistrer</button>' + (f0 ? '<button class="bouton danger droite" id="sup">🗑 Supprimer la fiche</button>' : '') + '</div>');
   w.querySelector('.fermer').onclick = () => { fermerFeuille(); afficher(); };
