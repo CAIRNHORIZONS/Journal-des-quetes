@@ -47,7 +47,7 @@
     }
     etat.textContent = (etat.textContent ? etat.textContent + ' · ' : '') + 'mise à jour…'; b.disabled = true;
     return V2.lire().then(function (d) {
-      V2.D = d; V2.afficherTout(); etat.textContent = 'à jour ' + (d.maj || ''); b.disabled = false;
+      V2.D = d; bandeau(); V2.afficherTout(); etat.textContent = 'à jour ' + (d.maj || ''); b.disabled = false;
       // agenda détaillé de cette semaine et de la suivante (notes des événements, semainier, anniversaires)
       var auj = V2.aujourdhui(), lundi = V2.plusJours(auj, -((auj.getDay() + 6) % 7));
       V2.lireAgenda(V2.iso(lundi), 14).then(function (l) {
@@ -61,11 +61,11 @@
       });
     }, function (e) {
       b.disabled = false; etat.textContent = V2.D ? 'copie gardée, pas à jour' : '';
-      var pourquoi = /cl[eé]|autoris|propri/i.test(e.message) ? 'Le script refuse la clé : recopie-la depuis la to-do list › Réglages, dans ⚙.'
+      var pourquoi = /Accès réservé|cl[eé] (refus|incorrect|invalide)|propriétaire/i.test(e.message) ? 'Le script refuse la clé : recopie-la depuis la to-do list › Réglages, dans ⚙.'
         : /45 s|ne répond/i.test(e.message) ? 'Le script Google met trop de temps à répondre. Réessaie avec ↻ dans une minute.'
-        : /réseau|Connexion/i.test(e.message) ? 'Pas de connexion internet.' : 'Le script a renvoyé une erreur : ' + e.message;
+        : /hors ligne/i.test(e.message) ? 'Pas de connexion internet.' : e.message.replace(/\.+$/, '') + '.';
       V2.toast('⚠️ ' + pourquoi);
-      var bd = V2.$('bandeau-essai'); bd.hidden = false; bd.innerHTML = '⚠️ <b>Données non chargées.</b> ' + V2.esc(pourquoi) + (V2.D ? ' Tu vois la dernière copie gardée.' : '');
+      var bd = V2.$('bandeau-essai'); bd.hidden = false; bd.innerHTML = '⚠️ <b>Données non chargées.</b> ' + V2.esc(pourquoi) + (V2.D ? ' Tu vois la copie gardée' + (V2.copieLocale() ? ' du ' + new Date(V2.copieLocale().t).toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' }) : '') + ' : les quêtes du jour peuvent manquer.' : '');
       if (!V2.D) V2.$('v-' + vue).innerHTML = '<div class="carte vide">⚠️ ' + V2.esc(pourquoi) + '</div>';
     });
   };
@@ -103,5 +103,18 @@
   bandeau(); montrer(vue); V2.charger();
   // Rituel : l'écran se redessine à 10 h et 21 h sans recharger
   setInterval(function () { if (V2.D) V2.vues.jour.afficher(V2.D); }, 5 * 60000);
+  // 14/12 : l'appli installée reste ouverte en arrière-plan sur l'iPad ; au retour, on recharge si le jour a changé
+  // ou si les données ont plus de 10 minutes (sinon elle restait « bloquée sur hier »).
+  var dernier = Date.now(), jourCharge = V2.iso(V2.aujourdhui());
+  var charger0 = V2.charger;
+  V2.charger = function () { dernier = Date.now(); jourCharge = V2.iso(V2.aujourdhui()); montrer(vue); return charger0(); };
+  function retour() {
+    if (document.visibilityState !== 'visible') return;
+    if (V2.iso(V2.aujourdhui()) !== jourCharge || Date.now() - dernier > 10 * 60000) V2.charger();
+  }
+  document.addEventListener('visibilitychange', retour);
+  window.addEventListener('pageshow', retour);
+  window.addEventListener('focus', retour);
+  setInterval(function () { if (V2.iso(V2.aujourdhui()) !== jourCharge) V2.charger(); }, 60000);
   if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* */ }); });
 })();

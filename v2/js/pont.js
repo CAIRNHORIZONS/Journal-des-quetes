@@ -31,10 +31,24 @@ V2.mode = function () {
 V2.appeler = function (fn, args) {
   return new Promise(function (ok, ko) {
     var fini = false, minuterie = setTimeout(function () { if (!fini) { fini = true; ko(new Error('Le Drive ne répond pas (45 s) : touche ↻')); } }, 45000);
+    var fin = function (err) { if (fini) return; fini = true; clearTimeout(minuterie); ko(err); };
+    // 14/12 : chaque échec a son vrai message (avant, une page d'erreur Google s'affichait « pas de connexion »)
     fetch(V2.API, { method: 'POST', body: JSON.stringify({ action: 'app', fn: fn, args: [V2.cle].concat(args || []) }) })
-      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          var d; try { d = JSON.parse(t); } catch (e) {
+            throw new Error('Le script Google renvoie une page d’erreur (HTTP ' + r.status + ') au lieu des données' +
+              (/autoris|authoriz/i.test(t) ? ' : il demande une nouvelle autorisation.' : '.'));
+          }
+          return d;
+        });
+      })
       .then(function (d) { if (fini) return; fini = true; clearTimeout(minuterie); if (d.ok) ok(d.r); else ko(new Error(d.erreur || 'Erreur du script')); })
-      .catch(function () { if (fini) return; fini = true; clearTimeout(minuterie); ko(new Error('Connexion impossible : vérifie le réseau')); });
+      .catch(function (e) {
+        if (e && /script Google/.test(e.message)) return fin(e);
+        fin(new Error(navigator.onLine === false ? 'Connexion impossible : le téléphone est hors ligne'
+          : 'Le script Google refuse la demande (aucune réponse lisible) : souvent une panne passagère de Google ou un script à réautoriser'));
+      });
   });
 };
 
