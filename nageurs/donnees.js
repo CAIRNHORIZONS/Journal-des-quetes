@@ -1,4 +1,4 @@
-/* Bord de bassin – données de départ (V1, 14/12/2026)
+/* Le Grimoire des Nageurs – données de départ (V1, 14/12/2026)
    Ce fichier ne contient AUCUNE donnée de nageur : seulement les listes de choix et les séances préconstruites.
    Pour ajouter une variante ou un niveau « en dur », c'est ici. Ce que Cairn ajoute dans l'appli est gardé sur la tablette. */
 

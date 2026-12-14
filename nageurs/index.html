@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Bord de bassin</title>
+<title>Le Grimoire des Nageurs</title>
 <meta name="description" content="Suivi des nageurs au bord du bassin : cours particuliers, groupes, séances, exercices, chrono">
 <meta name="theme-color" content="#14324a">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Bord de bassin">
+<meta name="apple-mobile-web-app-title" content="Grimoire">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone-192.png">
 <link rel="apple-touch-icon" href="icone-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <style>
-/* Bord de bassin (V1, 14/12/2026) : appli séparée du Journal (cloisonnement V2). Tout est gardé sur l'appareil.
+/* Le Grimoire des Nageurs (V1, 14/12/2026) : appli séparée du Journal (cloisonnement V2). Tout est gardé sur l'appareil.
    Cahier des charges + historique : journal-source docs/cahiers-des-charges/11-suivi-nageurs.md et Doc Drive « 11 – Appli de suivi des nageurs ». */
 :root{--encre:#2b2116;--doux:#6f5d45;--velin:#f6ecd4;--fond:#e9dcbc;--filet:#a08552;--eau:#14324a;--eau2:#1f5677;--sang:#7a1c1c;--ok:#2e7d32;--blanc:#fffaf0}
 *{box-sizing:border-box}
@@ -151,7 +151,7 @@ table.chronos td{border-bottom:1px dotted var(--filet);padding:4px}
 </head>
 <body>
 <header>
-  <h1><img src="icone-192.png" alt="">Bord de bassin<small id="date"></small></h1>
+  <h1><img src="icone-192.png" alt="">Le Grimoire des Nageurs<small id="date"></small></h1>
   <nav id="onglets">
     <button data-o="cours">🏊 Cours</button>
     <button data-o="groupe">👥 Groupe</button>
@@ -887,7 +887,7 @@ function vueReglages() {
     const fi = ev.target.files[0]; if (!fi) return;
     fi.text().then(t => { const d = JSON.parse(t); if (!d.seances || !d.biblio) throw new Error('format');
       confirmer('Remplacer ce qui est sur l\'appareil par ce fichier ?', () => { D = Object.assign(neuf(), d); enregistrer(); toast('Restauré'); afficher(); });
-    }).catch(() => toast('⚠️ Ce fichier n\'est pas une sauvegarde Bord de bassin'));
+    }).catch(() => toast('⚠️ Ce fichier n\'est pas une sauvegarde du Grimoire des Nageurs'));
   };
   $('#raz').onclick = () => confirmer('Tout effacer sur cet appareil ?', () => { localStorage.removeItem(CLE); D = charger(); enregistrer(); afficher(); });
 }
