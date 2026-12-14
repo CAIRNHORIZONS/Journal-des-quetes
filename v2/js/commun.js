@@ -57,23 +57,35 @@ V2.ouvrirFeuille = function (html, brancher) {
 V2.fermerFeuille = function () { V2.$('feuille').hidden = true; V2.$('voile').hidden = true; };
 
 // ---------- Son et cachet de validation (un seul son, très soigné) ----------
+// Sons (14/12, demande de Cairn : plus ronds et plus chauds) : sinusoïdes douces filtrées, façon marimba / bol en bois.
+// Vibration courte à chaque validation sur le S21 (Safari iPad ne sait pas faire vibrer : rien à faire de ce côté).
 V2.son = (function () {
-  var ctx = null;
-  function note(freq, debut, duree, vol, type) {
-    var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + debut;
-    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
-    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + duree + 0.05);
+  var ctx = null, sortie = null;
+  function note(freq, debut, duree, vol, harmonique) {
+    var t = ctx.currentTime + debut, g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.018); g.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+    g.connect(sortie);
+    [[1, 1], [2, harmonique || 0.25], [3, (harmonique || 0.25) / 3]].forEach(function (h) {
+      var o = ctx.createOscillator(), gh = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(freq * h[0], t); gh.gain.value = h[1];
+      o.connect(gh); gh.connect(g); o.start(t); o.stop(t + duree + 0.05);
+    });
   }
+  function vibrer(motif) { if (navigator.vibrate) try { navigator.vibrate(motif); } catch (e) { /* */ } }
   return function (genre) {
+    if (genre === 'valider') vibrer(30); else if (genre === 'supprimer') vibrer([15, 40, 15]);
     if (localStorage.getItem('v2-son') === 'non') return;
     try {
-      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (!ctx) {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        sortie = ctx.createBiquadFilter(); sortie.type = 'lowpass'; sortie.frequency.value = 1600; sortie.Q.value = 0.5;
+        sortie.connect(ctx.destination);
+      }
       if (ctx.state === 'suspended') ctx.resume();
-      if (genre === 'valider') { note(110, 0, 0.18, 0.5, 'triangle'); note(784, 0.08, 0.5, 0.18); note(1175, 0.16, 0.7, 0.12); }
-      else if (genre === 'reporter') { note(523, 0, 0.25, 0.15); note(392, 0.1, 0.35, 0.12); }
-      else if (genre === 'supprimer') { note(220, 0, 0.25, 0.2, 'triangle'); note(147, 0.08, 0.35, 0.15, 'triangle'); }
-      else { note(659, 0, 0.3, 0.14); note(988, 0.09, 0.45, 0.1); }
+      if (genre === 'valider') { note(196, 0, 0.35, 0.22, 0.1); note(523, 0.02, 0.7, 0.2); note(784, 0.13, 0.9, 0.16); }
+      else if (genre === 'reporter') { note(440, 0, 0.45, 0.16); note(330, 0.12, 0.6, 0.14); }
+      else if (genre === 'supprimer') { note(220, 0, 0.35, 0.18, 0.1); note(165, 0.1, 0.5, 0.15, 0.1); }
+      else { note(587, 0, 0.5, 0.14); note(880, 0.1, 0.7, 0.1); }
     } catch (e) { /* pas de son possible : tant pis */ }
   };
 })();
