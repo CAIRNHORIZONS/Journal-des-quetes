@@ -4,3 +4,7 @@ Cahier des charges et historique : dépôt journal-source, `docs/cahiers-des-cha
 - `donnees.js` : niveaux, nages, variantes, éducatifs, séances préconstruites (à modifier ici pour les changer « en dur »).
 - `index.html` : écrans et logique, sections numérotées.
 - `sw.js` : changer `CACHE` (nageurs-v1 → v2…) à chaque nouvelle version.
+
+## V1 d (15/12/2026) : progression, inspirée des applis du commerce
+- Compétences par niveau (liste dans `donnees.js` › COMPETENCES, modifiable dans Réglages) ; bouton 📜 dans Cours et Groupe ; passage de niveau proposé quand tout est coché.
+- Sceaux (badges) calculés tout seuls (`donnees.js` › SCEAUX) ; records avec courbe et % de progrès ; objectifs de temps ; « Carte pour les parents » à copier.

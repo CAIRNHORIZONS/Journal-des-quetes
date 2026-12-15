@@ -100,3 +100,77 @@ const SEANCES_DEPART = [
     ]
   }
 ];
+
+/* ============================================================
+   PROGRESSION (V1 d, 15/12/2026) – idées reprises des applis du commerce
+   (Jackrabbit Swim, Classcard, Aqua-Tots : grille de compétences par niveau ; Swim-Warrior, Aqua-Tots : badges ;
+    Swimmetry, LaneVault : records et courbe de progression ; Swimnerd : objectifs chiffrés).
+   ============================================================ */
+
+/* COMPÉTENCES par niveau : PROPOSITION de Claude, À VALIDER par Cairn (inspirée du Sauv'nage et des grilles des écoles de natation).
+   Quand toutes les compétences d'un niveau sont cochées, l'appli propose de passer au niveau suivant (Cairn confirme).
+   Pour changer la liste : Réglages › Compétences dans l'appli (gardé sur la tablette), ou ici « en dur ». */
+const COMPETENCES = {
+  debutant: [
+    'Entrer dans l\'eau seul, sans aide',
+    'Mettre la tête sous l\'eau et souffler (bulles)',
+    'Flotter sur le ventre 5 s (étoile)',
+    'Flotter sur le dos 5 s',
+    'Se laisser remonter en boule',
+    'Coulée ventrale de 3 m',
+    'Jambes avec planche sur 15 m',
+    'Se déplacer 10 m sans appui ni matériel'
+  ],
+  debrouille: [
+    'Sauter en grande profondeur et remonter seul',
+    'Récupérer un objet au fond (1,80 m)',
+    'Surplace 30 s',
+    'Coulée ventrale de 5 m',
+    '25 m crawl, respiration sur le côté',
+    '25 m dos sans s\'arrêter',
+    '25 m brasse avec la glisse',
+    'Plonger depuis le bord'
+  ],
+  intermediaire: [
+    '50 m crawl, respiration tous les 3 temps',
+    '50 m dos régulier',
+    '50 m brasse coordonnée (tirer, respirer, pousser, glisser)',
+    '25 m ondulations papillon',
+    'Virage culbute en crawl',
+    'Plongeon de départ + coulée',
+    '100 m 4 nages',
+    '200 m crawl sans s\'arrêter'
+  ],
+  confirme: [
+    '25 m papillon complet',
+    'Virages réglementaires des 4 nages',
+    'Coulées de 10 m',
+    '200 m 4 nages',
+    '400 m crawl sans s\'arrêter',
+    'Tenir un départ toutes les… sur 8 x 50',
+    'Compter ses coups de bras et les garder sur 100 m'
+  ],
+  avance: [
+    '50 m papillon complet',
+    'Coulées de 15 m',
+    '800 m crawl sans s\'arrêter',
+    '10 x 100 à allure régulière (± 2 s)',
+    'Départ et relais réglementaires',
+    'Construire seul son échauffement'
+  ]
+};
+
+/* SCEAUX (badges) : gagnés tout seuls à partir de ce qui est noté dans l'appli. Rien à cocher.
+   Pour changer un seuil (ex. 5 km) : modifier « seuil » ici. */
+const SCEAUX = [
+  { id: 'premier-chrono', emoji: '🕯️', nom: 'Première flamme', texte: 'Premier chrono gardé' },
+  { id: 'record',         emoji: '🏅', nom: 'Briseur de record', texte: 'A battu son propre record' },
+  { id: 'objectif',       emoji: '🎯', nom: 'Quête accomplie', texte: 'A atteint un objectif de temps' },
+  { id: 'grimoire',       emoji: '📜', nom: 'Grimoire complet', texte: 'Toutes les compétences d\'un niveau' },
+  { id: 'metamorphose',   emoji: '🦋', nom: 'Métamorphose', texte: 'Est passé au niveau supérieur' },
+  { id: 'fidele',         emoji: '🛡️', nom: 'Fidèle au bassin', texte: '10 séances notées', seuil: 10 },
+  { id: 'km1',            emoji: '💧', nom: 'Le Ruisseau', texte: '1 km nagé au total', seuil: 1000 },
+  { id: 'km5',            emoji: '🌊', nom: 'La Rivière', texte: '5 km nagés au total', seuil: 5000 },
+  { id: 'km20',           emoji: '🏞️', nom: 'Le Lac', texte: '20 km nagés au total', seuil: 20000 },
+  { id: 'km50',           emoji: '🌌', nom: 'L\'Océan', texte: '50 km nagés au total', seuil: 50000 }
+];
