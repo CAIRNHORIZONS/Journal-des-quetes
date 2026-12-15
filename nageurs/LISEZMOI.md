@@ -8,3 +8,4 @@ Cahier des charges et historique : dépôt journal-source, `docs/cahiers-des-cha
 ## V1 d (15/12/2026) : progression, inspirée des applis du commerce
 - Compétences par niveau (liste dans `donnees.js` › COMPETENCES, modifiable dans Réglages) ; bouton 📜 dans Cours et Groupe ; passage de niveau proposé quand tout est coché.
 - Sceaux (badges) calculés tout seuls (`donnees.js` › SCEAUX) ; records avec courbe et % de progrès ; objectifs de temps ; « Carte pour les parents » à copier.
+- 🕰️ Horloge géante (plein écran, aiguille sur 60 s, compte à rebours « départ toutes les… » + bip) dans Cours et Groupe.

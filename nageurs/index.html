@@ -166,6 +166,24 @@ svg.courbe circle{fill:var(--ok)}
 .objectif.ok{color:var(--ok)}
 .metamorphose{display:flex;align-items:center;justify-content:center;gap:16px;font-size:34px;margin:10px 0}
 .metamorphose .avatar{width:90px;height:90px}
+/* ---------- Horloge géante ---------- */
+.horloge-geante{position:fixed;inset:0;z-index:40;background:#0b1e2d;color:#f6ecd4;display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom))}
+.hg-haut{display:flex;align-items:center;gap:12px}
+.hg-exo{flex:1;font:700 clamp(28px,5vw,56px)/1.1 "EB Garamond",serif}
+.hg-corps{flex:1;display:flex;align-items:center;justify-content:center;gap:4vw;min-height:0}
+@media (orientation:portrait){.hg-corps{flex-direction:column}}
+.hg-cadran{height:min(70vh,80vw);width:auto;max-width:90vw}
+.hg-cadran circle{fill:#f6ecd4}
+.hg-cadran line{stroke:#14324a;stroke-width:.6}
+.hg-cadran line.fort{stroke-width:1.6}
+.hg-cadran text{font:700 7px Cinzel,serif;fill:#14324a;text-anchor:middle}
+.hg-cadran .aiguille{stroke:#c0392b;stroke-width:2;stroke-linecap:round}
+.hg-cadran .pivot{fill:#c0392b}
+.hg-texte{text-align:center}
+.hg-grand{font:700 clamp(90px,16vw,220px)/1 "EB Garamond",serif;font-variant-numeric:tabular-nums}
+.hg-sous{font-size:clamp(22px,3vw,36px);opacity:.85}
+.hg-bas{display:flex;gap:12px;justify-content:center}
+.hg-bas .bouton{min-width:180px;min-height:60px;font-size:22px}
 </style>
 </head>
 <body>
@@ -429,7 +447,7 @@ function dessinerExo() {
   }
   html += '<div class="points">' + S.exercices.map((x, k) => '<i class="' + (S.faits.includes(x.id) ? 'fait ' : '') + (k === C.idx ? 'ici' : '') + '"></i>').join('') + '</div>';
   html += '<div class="actions-exo">' + (e ? '<button class="bouton ok" id="fait">✓ Fait, suivant</button><button class="bouton clair" id="modif">✏️ Modifier</button><button class="bouton clair" id="rempl">⇄ Remplacer</button>' : '') +
-    '<button class="bouton clair" id="ajout">＋ Ajouter ici</button><button class="bouton clair" id="compC">📜 Compétences</button>' + (e ? '<button class="bouton clair" id="rq">🎤 Remarque</button><button class="bouton clair" id="cb">✋ Coups de bras</button><button class="bouton danger" id="retir">🗑</button>' : '') + '</div>';
+    '<button class="bouton clair" id="ajout">＋ Ajouter ici</button><button class="bouton clair" id="compC">📜 Compétences</button><button class="bouton clair" id="hgC">🕰️ Horloge géante</button>' + (e ? '<button class="bouton clair" id="rq">🎤 Remarque</button><button class="bouton clair" id="cb">✋ Coups de bras</button><button class="bouton danger" id="retir">🗑</button>' : '') + '</div>';
   html += '<details class="deroule carte"><summary class="aide">Tout le déroulé</summary>' + S.exercices.map((x, k) => '<div class="ligne-exo' + (k === C.idx ? ' ici' : '') + '" data-k="' + k + '"><span class="v">' + (S.faits.includes(x.id) ? '✓' : '') + '</span>' + h(texteExercice(x, n.abrege)) + '</div>').join('') + '</details>';
   html += '<div class="actions"><button class="bouton" id="terminer">🏁 Terminer le cours</button><button class="bouton clair" id="garderS">💾 Garder cette séance dans Séances</button></div>';
   z.innerHTML = html;
@@ -453,6 +471,7 @@ function dessinerExo() {
   $('#ajout').onclick = () => editerExercice(exerciceVide(), { nouveau: true, abrege: n.abrege, ajouter: x => S.exercices.splice(C.idx, 0, x), apres: () => { fermerFeuille(); enregistrer(); dessinerExo(); changerExoChrono(S.exercices[C.idx]); } });
   $('#terminer').onclick = terminerCours;
   $('#compC').onclick = () => validerCompetences(C.nageurs, () => vueCours());
+  $('#hgC').onclick = () => horlogeGeante(e, n.abrege);
   document.querySelectorAll('.ligne-exo').forEach(l => l.onclick = () => aller(+l.dataset.k));
   $('#garderS').onclick = () => { const c = copie(S); c.id = id(); delete c.faits; delete c.source; c.exercices.forEach(x => x.id = id()); D.seances.push(c); enregistrer(); toast('Gardée dans Séances : ' + c.titre); };
 }
@@ -678,7 +697,7 @@ function suivreSeance(i) {
     const fait = s.exercices.filter(e => L.faits.includes(e.id)).reduce((t, e) => t + distanceTotale(e), 0);
     const courant = s.exercices.find(e => !L.faits.includes(e.id));
     d.innerHTML = '<div class="entete"><img class="avatar grand" style="--c:' + n.couleur + '" src="' + n.image + '" alt=""><div><h2>Ligne ' + (i + 1) + ' · ' + h(s.titre) + '</h2><div class="aide">' + h(s.objectif) + '</div></div>' +
-      '<div class="compteur">' + fait + ' / ' + totalSeance(s) + ' m<br><button class="bouton clair" id="chr">⏱ Chrono</button> <button class="bouton clair" id="cbG">✋</button> <button class="bouton clair" id="compG">📜</button> <button class="bouton clair" id="fin">✕ Fermer</button></div></div><div id="zoneCh"></div>' +
+      '<div class="compteur">' + fait + ' / ' + totalSeance(s) + ' m<br><button class="bouton clair" id="chr">⏱ Chrono</button> <button class="bouton clair" id="cbG">✋</button> <button class="bouton clair" id="compG">📜</button> <button class="bouton clair" id="hgG2">🕰️</button> <button class="bouton clair" id="fin">✕ Fermer</button></div></div><div id="zoneCh"></div>' +
       s.exercices.map(e => {
         const ok = L.faits.includes(e.id);
         return '<div class="etape' + (ok ? ' fait' : '') + (e === courant ? ' courante' : '') + '" data-e="' + e.id + '"><button class="coche">' + (ok ? '✓' : '') + '</button><div class="txt">' +
@@ -690,6 +709,7 @@ function suivreSeance(i) {
     const presents = () => L.nageurs.filter(fiche).filter(x => !(L.absents || []).includes(x));
     d.querySelector('#cbG').onclick = () => coupsDeBras(presents(), courant || s.exercices[0]);
     d.querySelector('#compG').onclick = () => validerCompetences(presents());
+    d.querySelector('#hgG2').onclick = () => horlogeGeante(courant || s.exercices[0], n.abrege);
     d.querySelector('#chr').onclick = () => monterChrono(d.querySelector('#zoneCh'), presents(), courant || s.exercices[0]);
     d.querySelectorAll('[data-rq]').forEach(b => b.onclick = () => remarque(s.exercices.find(x => x.id === b.dataset.rq)));
     d.querySelectorAll('.etape').forEach(el => el.querySelector('.coche').onclick = () => {
@@ -967,6 +987,47 @@ function nouveautesDuJour(f) {
   const sc = sceauxDe(f).filter(x => x.date === j).map(x => x.s.emoji + ' ' + x.s.nom);
   const pass = (f.niveaux || []).filter(x => x.date === j && x.monte).map(x => 'passe en ' + niveau(x.vers).nom + ' (' + niveau(x.vers).animal + ')');
   return { comps: comps, sceaux: sc, passages: pass };
+}
+
+/* ============================================================
+   9 ter. HORLOGE GÉANTE (V1 d, 15/12/2026, idée validée par Cairn) : plein écran, à poser au bord du bassin
+   pour que les nageurs lisent de loin. Comme la « pace clock » des clubs (repris de Workouts X / Swimnerd).
+   Aiguille des secondes sur 60 s + exercice en très gros ; si l'exercice est en « départ toutes les… », compte à rebours
+   jusqu'au prochain départ, avec un bip (le son ne marche qu'après avoir touché « Lancer »).
+   ============================================================ */
+function horlogeGeante(e, abrege) {
+  const inter = e && e.recupType === 'depart' ? (+e.recup || 90) : 0;
+  const d = document.createElement('div'); d.className = 'horloge-geante';
+  const traits = Array.from({ length: 60 }, (_, i) => { const a = i * Math.PI / 30, l = i % 5 ? 0.9 : 0.82; return '<line x1="' + (50 + 46 * Math.sin(a)).toFixed(2) + '" y1="' + (50 - 46 * Math.cos(a)).toFixed(2) + '" x2="' + (50 + 46 * l * Math.sin(a)).toFixed(2) + '" y2="' + (50 - 46 * l * Math.cos(a)).toFixed(2) + '"' + (i % 5 ? '' : ' class="fort"') + '/>'; }).join('');
+  const nombres = [60, 15, 30, 45].map((n, k) => { const a = k * Math.PI / 2; return '<text x="' + (50 + 31 * Math.sin(a)).toFixed(1) + '" y="' + (50 - 31 * Math.cos(a) + 4).toFixed(1) + '">' + n + '</text>'; }).join('');
+  d.innerHTML = '<div class="hg-haut"><span class="hg-exo">' + (e ? h(texteExercice(e, abrege)) : 'Horloge') + '</span><button class="bouton clair" id="hgF">✕</button></div>' +
+    '<div class="hg-corps"><svg class="hg-cadran" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48"/>' + traits + nombres + '<line id="hgA" class="aiguille" x1="50" y1="50" x2="50" y2="8"/><circle cx="50" cy="50" r="2.5" class="pivot"/></svg>' +
+    '<div class="hg-texte"><div class="hg-grand" id="hgG">0:00</div><div class="hg-sous" id="hgS">' + (inter ? 'départ toutes les ' + mmss(inter) : (e ? h(texteRecup(e)) : '')) + '</div><div class="hg-sous" id="hgN"></div></div></div>' +
+    '<div class="hg-bas"><button class="bouton ok" id="hgL">▶ Lancer</button><button class="bouton clair" id="hgZ">↺ Zéro</button></div>';
+  document.body.appendChild(d);
+  let t0 = null, boucle = null, dernierDep = -1, son = null;
+  const bip = () => { if (!son) return; const o = son.createOscillator(), g = son.createGain(); o.frequency.value = 880; g.gain.value = 0.25; o.connect(g); g.connect(son.destination); o.start(); o.stop(son.currentTime + 0.35); };
+  const dessiner = () => {
+    const s = t0 === null ? 0 : (performance.now() - t0) / 1000;
+    d.querySelector('#hgA').setAttribute('transform', 'rotate(' + ((s % 60) * 6).toFixed(1) + ' 50 50)');
+    if (inter) {
+      const n = Math.floor(s / inter), reste = inter - (s - n * inter);
+      d.querySelector('#hgG').textContent = mmss(Math.ceil(reste) % (inter + 1));
+      d.querySelector('#hgN').textContent = t0 === null ? '' : 'départ n° ' + (n + 1) + (e && e.reps > 1 ? ' / ' + e.reps : '');
+      if (t0 !== null && n !== dernierDep) { dernierDep = n; bip(); }
+    } else d.querySelector('#hgG').textContent = mmss(Math.floor(s));
+    if (t0 !== null) boucle = requestAnimationFrame(dessiner);
+  };
+  const stop = () => { if (boucle) cancelAnimationFrame(boucle); boucle = null; };
+  d.querySelector('#hgL').onclick = ev => {
+    if (!son) { try { son = new (window.AudioContext || window.webkitAudioContext)(); } catch (x) {} }
+    if (t0 === null) { t0 = performance.now(); dernierDep = -1; ev.target.textContent = '⏸ Arrêter'; dessiner(); }
+    else { stop(); t0 = null; ev.target.textContent = '▶ Lancer'; dessiner(); }
+  };
+  d.querySelector('#hgZ').onclick = () => { stop(); t0 = null; d.querySelector('#hgL').textContent = '▶ Lancer'; dessiner(); };
+  d.querySelector('#hgF').onclick = () => { stop(); if (son) son.close(); d.remove(); };
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+  dessiner();
 }
 
 /* ============================================================
