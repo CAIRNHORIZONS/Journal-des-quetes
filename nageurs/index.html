@@ -147,6 +147,25 @@ input.texte{min-height:44px;font-size:17px;border:1px solid var(--filet);border-
 .alerte{background:#fff3cd;border:1px solid #d9b21c;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:16px}
 table.chronos{width:100%;border-collapse:collapse;font-size:16px}
 table.chronos td{border-bottom:1px dotted var(--filet);padding:4px}
+/* ---------- Progression (V1 d) ---------- */
+.jauge{display:inline-block;vertical-align:middle;width:110px;height:12px;border-radius:6px;background:#d8c9a3;overflow:hidden;margin-left:6px}
+.jauge i{display:block;height:100%;background:var(--c,var(--ok))}
+.comps{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px}
+.comp{display:flex;gap:10px;align-items:center;background:var(--blanc);border:1px solid var(--filet);border-radius:10px;padding:8px 10px;font-size:17px;min-height:48px}
+.comp input{width:26px;height:26px;flex:0 0 auto;accent-color:var(--ok)}
+.comp.ok{background:#e3efdf;border-color:var(--ok)}
+.comp small{color:var(--doux);font-size:13px}
+.sceaux{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;margin-top:6px}
+.sceau{display:flex;flex-direction:column;align-items:center;text-align:center;border:2px dashed var(--filet);border-radius:12px;padding:6px;font-size:28px;filter:grayscale(1);opacity:.45}
+.sceau b{font:600 13px Cinzel,serif;color:var(--eau)}
+.sceau small{font-size:13px;color:var(--doux)}
+.sceau.eu{filter:none;opacity:1;border:2px solid #b8862b;background:radial-gradient(#fff6dc,var(--velin))}
+svg.courbe polyline{fill:none;stroke:var(--eau2);stroke-width:2}
+svg.courbe circle{fill:var(--ok)}
+.objectif{padding:4px 0;border-bottom:1px dotted var(--filet)}
+.objectif.ok{color:var(--ok)}
+.metamorphose{display:flex;align-items:center;justify-content:center;gap:16px;font-size:34px;margin:10px 0}
+.metamorphose .avatar{width:90px;height:90px}
 </style>
 </head>
 <body>
@@ -170,7 +189,7 @@ table.chronos td{border-bottom:1px dotted var(--filet);padding:4px}
    1. DONNÉES : un seul objet D, gardé sur l'appareil (localStorage). Aucune donnée ne sort.
    ============================================================ */
 const CLE = 'bordDeBassin.v1';
-const VERSION_APPLI = 'nageurs-v1';
+const VERSION_APPLI = 'nageurs-v5 (V1 d, progression)';
 let D = charger();
 
 function neuf() {
@@ -410,7 +429,7 @@ function dessinerExo() {
   }
   html += '<div class="points">' + S.exercices.map((x, k) => '<i class="' + (S.faits.includes(x.id) ? 'fait ' : '') + (k === C.idx ? 'ici' : '') + '"></i>').join('') + '</div>';
   html += '<div class="actions-exo">' + (e ? '<button class="bouton ok" id="fait">✓ Fait, suivant</button><button class="bouton clair" id="modif">✏️ Modifier</button><button class="bouton clair" id="rempl">⇄ Remplacer</button>' : '') +
-    '<button class="bouton clair" id="ajout">＋ Ajouter ici</button>' + (e ? '<button class="bouton clair" id="rq">🎤 Remarque</button><button class="bouton clair" id="cb">✋ Coups de bras</button><button class="bouton danger" id="retir">🗑</button>' : '') + '</div>';
+    '<button class="bouton clair" id="ajout">＋ Ajouter ici</button><button class="bouton clair" id="compC">📜 Compétences</button>' + (e ? '<button class="bouton clair" id="rq">🎤 Remarque</button><button class="bouton clair" id="cb">✋ Coups de bras</button><button class="bouton danger" id="retir">🗑</button>' : '') + '</div>';
   html += '<details class="deroule carte"><summary class="aide">Tout le déroulé</summary>' + S.exercices.map((x, k) => '<div class="ligne-exo' + (k === C.idx ? ' ici' : '') + '" data-k="' + k + '"><span class="v">' + (S.faits.includes(x.id) ? '✓' : '') + '</span>' + h(texteExercice(x, n.abrege)) + '</div>').join('') + '</details>';
   html += '<div class="actions"><button class="bouton" id="terminer">🏁 Terminer le cours</button><button class="bouton clair" id="garderS">💾 Garder cette séance dans Séances</button></div>';
   z.innerHTML = html;
@@ -433,6 +452,7 @@ function dessinerExo() {
   // « Ajouter ici » : le nouvel exercice prend la place de l'exercice en cours, qui est décalé juste après
   $('#ajout').onclick = () => editerExercice(exerciceVide(), { nouveau: true, abrege: n.abrege, ajouter: x => S.exercices.splice(C.idx, 0, x), apres: () => { fermerFeuille(); enregistrer(); dessinerExo(); changerExoChrono(S.exercices[C.idx]); } });
   $('#terminer').onclick = terminerCours;
+  $('#compC').onclick = () => validerCompetences(C.nageurs, () => vueCours());
   document.querySelectorAll('.ligne-exo').forEach(l => l.onclick = () => aller(+l.dataset.k));
   $('#garderS').onclick = () => { const c = copie(S); c.id = id(); delete c.faits; delete c.source; c.exercices.forEach(x => x.id = id()); D.seances.push(c); enregistrer(); toast('Gardée dans Séances : ' + c.titre); };
 }
@@ -460,6 +480,7 @@ function resumeCours(S, ids, reportes) {
   if (S.objectif) t += 'Objectif : ' + S.objectif + '\n';
   t += '\nCe qu\'on a fait (' + m + ' ' + unite() + ', environ ' + Math.round(m / 1000 * KCAL_PAR_KM) + ' kcal, estimation) :\n' + faits.map(x => '• ' + texteExercice(x, false)).join('\n') + '\n';
   ids.map(fiche).filter(Boolean).forEach(f => { const c = (f.chronos || []).filter(x => x.date === jour); if (c.length) t += '\nChronos de ' + f.prenom + ' : ' + c.map(x => x.d + ' ' + texteNage(x.nage) + ' en ' + (x.final ? chronoTxt(x.final) : (x.temps || []).map(chronoTxt).join(' / '))).join(' ; ') + '\n'; });
+  ids.map(fiche).filter(Boolean).forEach(f => { const n = nouveautesDuJour(f); const l = n.passages.concat(n.comps.map(c => '✓ ' + c), n.sceaux.length ? ['sceau(x) gagné(s) : ' + n.sceaux.join(', ')] : []); if (l.length) t += '\nBravo ' + f.prenom + ' : ' + l.join(' ; ') + '\n'; });
   const rq = faits.flatMap(x => (x.remarques || []).filter(r => r.date === jour).map(r => r.txt)); if (rq.length) t += '\nÀ retenir : ' + rq.join(' ') + '\n';
   const prochain = reportes.concat(faits.filter(x => x.technique)).slice(0, 3);
   if (prochain.length) t += '\nPour réviser ou aller plus loin :\n' + prochain.map(x => '• ' + texteExercice(x, false)).join('\n') + '\n';
@@ -657,7 +678,7 @@ function suivreSeance(i) {
     const fait = s.exercices.filter(e => L.faits.includes(e.id)).reduce((t, e) => t + distanceTotale(e), 0);
     const courant = s.exercices.find(e => !L.faits.includes(e.id));
     d.innerHTML = '<div class="entete"><img class="avatar grand" style="--c:' + n.couleur + '" src="' + n.image + '" alt=""><div><h2>Ligne ' + (i + 1) + ' · ' + h(s.titre) + '</h2><div class="aide">' + h(s.objectif) + '</div></div>' +
-      '<div class="compteur">' + fait + ' / ' + totalSeance(s) + ' m<br><button class="bouton clair" id="chr">⏱ Chrono</button> <button class="bouton clair" id="cbG">✋</button> <button class="bouton clair" id="fin">✕ Fermer</button></div></div><div id="zoneCh"></div>' +
+      '<div class="compteur">' + fait + ' / ' + totalSeance(s) + ' m<br><button class="bouton clair" id="chr">⏱ Chrono</button> <button class="bouton clair" id="cbG">✋</button> <button class="bouton clair" id="compG">📜</button> <button class="bouton clair" id="fin">✕ Fermer</button></div></div><div id="zoneCh"></div>' +
       s.exercices.map(e => {
         const ok = L.faits.includes(e.id);
         return '<div class="etape' + (ok ? ' fait' : '') + (e === courant ? ' courante' : '') + '" data-e="' + e.id + '"><button class="coche">' + (ok ? '✓' : '') + '</button><div class="txt">' +
@@ -668,6 +689,7 @@ function suivreSeance(i) {
     d.querySelector('#fin').onclick = () => { arreterBoucle(); CH.zone = null; d.remove(); vueGroupe(); };
     const presents = () => L.nageurs.filter(fiche).filter(x => !(L.absents || []).includes(x));
     d.querySelector('#cbG').onclick = () => coupsDeBras(presents(), courant || s.exercices[0]);
+    d.querySelector('#compG').onclick = () => validerCompetences(presents());
     d.querySelector('#chr').onclick = () => monterChrono(d.querySelector('#zoneCh'), presents(), courant || s.exercices[0]);
     d.querySelectorAll('[data-rq]').forEach(b => b.onclick = () => remarque(s.exercices.find(x => x.id === b.dataset.rq)));
     d.querySelectorAll('.etape').forEach(el => el.querySelector('.coche').onclick = () => {
@@ -830,13 +852,131 @@ function vueExercices() {
 }
 
 /* ============================================================
+   9 bis. PROGRESSION (V1 d, 15/12/2026) : compétences par niveau, passage de niveau, records et courbe,
+   objectifs de temps, sceaux (badges), carte de progression à envoyer aux parents.
+   Idées reprises des applis du commerce (Jackrabbit, Classcard, Aqua-Tots, Swimmetry, LaneVault, Swimnerd, Swim-Warrior).
+   ============================================================ */
+const AUJ = () => new Date().toISOString().slice(0, 10);
+const dateFr = d => d ? d.split('-').reverse().join('/') : '';
+function competencesDe(niv) { return (D.competences && D.competences[niv]) || COMPETENCES[niv] || []; }
+function niveauSuivant(niv) { const k = NIVEAUX.findIndex(n => n.id === niv); return k >= 0 && k < NIVEAUX.length - 1 ? NIVEAUX[k + 1] : null; }
+function acquisDe(f, niv) { const a = f.acquis || {}; return competencesDe(niv).filter(c => a[niv + '|' + c]); }
+function progression(f) { const t = competencesDe(f.niveau).length, n = acquisDe(f, f.niveau).length; return { n: n, total: t, pct: t ? Math.round(n / t * 100) : 0 }; }
+function jauge(f) { const p = progression(f); return '<span class="jauge" style="--c:' + niveau(f.niveau).couleur + '"><i style="width:' + p.pct + '%"></i></span><span class="aide"> ' + p.n + ' / ' + p.total + ' compétences</span>'; }
+function changerNiveau(f, vers) {
+  const de = f.niveau; if (de === vers) return;
+  const monte = NIVEAUX.findIndex(n => n.id === vers) > NIVEAUX.findIndex(n => n.id === de);
+  f.niveaux = (f.niveaux || []).concat({ de: de, vers: vers, date: AUJ(), monte: monte }); f.niveau = vers;
+}
+/* Proposer le passage de niveau quand toutes les compétences sont cochées (Cairn confirme toujours) */
+function proposerPassage(liste, fin) {
+  const f = liste.find(x => { const p = progression(x); return p.total && p.n === p.total && niveauSuivant(x.niveau); });
+  if (!f) { if (fin) fin(); return; }
+  const v = niveauSuivant(f.niveau), a = niveau(f.niveau);
+  const w = ouvrirFeuille('<h2>🦋 ' + h(nomCourt(f)) + ' a toutes les compétences ' + h(a.animal) + '</h2>' +
+    '<div class="metamorphose"><img class="avatar grand" style="--c:' + a.couleur + '" src="' + a.image + '" alt=""><span>➜</span><img class="avatar grand" style="--c:' + v.couleur + '" src="' + v.image + '" alt=""></div>' +
+    '<p>Passer en <b>' + v.nom + '</b> (' + v.animal + ') ? Son avatar évolue et une nouvelle liste de compétences commence.</p>' +
+    '<div class="actions"><button class="bouton ok" id="oui">✓ Oui, niveau suivant</button><button class="bouton clair" id="non">Pas encore</button></div>');
+  const suite = () => { fermerFeuille(); proposerPassage(liste.filter(x => x !== f), fin); };
+  w.querySelector('#oui').onclick = () => { changerNiveau(f, v.id); enregistrer(); toast('🦋 ' + f.prenom + ' devient ' + v.animal + ' !'); suite(); };
+  w.querySelector('#non').onclick = suite;
+}
+/* Feuille « Compétences » ouverte depuis un cours ou une ligne d'eau : on coche pour chaque nageur présent */
+function validerCompetences(ids, apres) {
+  const gens = ids.map(fiche).filter(Boolean); if (!gens.length) { toast('Ajoute d\'abord les nageurs'); return; }
+  const w = ouvrirFeuille('<h2>📜 Compétences<button class="bouton clair fermer">✕</button></h2><p class="aide">Coche ce que le nageur sait faire aujourd\'hui. La date est gardée dans sa fiche.</p>' +
+    gens.map(f => '<div class="carte" style="border-left:6px solid ' + niveau(f.niveau).couleur + '"><div class="barre" style="margin:0 0 6px">' + avatar(f) + '<b>' + h(nomCourt(f)) + '</b>' + jauge(f) + '</div>' + listeCompetences(f) + '</div>').join('') +
+    '<div class="actions"><button class="bouton ok" id="ok">✓ Noter</button></div>');
+  w.querySelector('.fermer').onclick = fermerFeuille;
+  w.querySelector('#ok').onclick = () => { lireCompetences(w); enregistrer(); fermerFeuille(); proposerPassage(gens, apres); };
+}
+function listeCompetences(f) {
+  const a = f.acquis || {};
+  return '<div class="comps">' + competencesDe(f.niveau).map(c => { const k = f.niveau + '|' + c; return '<label class="comp' + (a[k] ? ' ok' : '') + '"><input type="checkbox" data-f="' + f.id + '" data-k="' + h(k) + '"' + (a[k] ? ' checked' : '') + '><span>' + h(c) + (a[k] ? ' <small>' + dateFr(a[k]) + '</small>' : '') + '</span></label>'; }).join('') + '</div>';
+}
+function lireCompetences(w) {
+  w.querySelectorAll('[data-k]').forEach(c => { const f = fiche(c.dataset.f); if (!f) return; f.acquis = f.acquis || {};
+    if (c.checked && !f.acquis[c.dataset.k]) f.acquis[c.dataset.k] = AUJ(); if (!c.checked) delete f.acquis[c.dataset.k]; });
+}
+/* Records : meilleur temps par nage + distance (chronos course et test), avec le 1er temps pour mesurer le progrès */
+function recordsDe(f) {
+  const g = {};
+  (f.chronos || []).filter(c => c.mode !== 'starter' && c.final).forEach(c => { const k = c.nage + '|' + c.d; (g[k] = g[k] || { nage: c.nage, d: +c.d, liste: [] }).liste.push({ date: c.date, t: c.final }); });
+  return Object.values(g).map(r => { r.best = Math.min(...r.liste.map(x => x.t)); r.premier = r.liste[0].t; r.gain = r.premier > r.best ? Math.round((r.premier - r.best) / r.premier * 1000) / 10 : 0; return r; })
+    .sort((a, b) => a.nage.localeCompare(b.nage) || a.d - b.d);
+}
+function courbe(liste) {   // petite courbe : plus haut = plus rapide
+  if (liste.length < 2) return '';
+  const W = 120, H = 32, t = liste.map(x => x.t), mx = Math.max(...t), mn = Math.min(...t), e = (mx - mn) || 1;
+  const pts = t.map((v, i) => (i / (t.length - 1) * (W - 6) + 3).toFixed(1) + ',' + ((v - mn) / e * (H - 8) + 4).toFixed(1));
+  return '<svg class="courbe" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '"><polyline points="' + pts.join(' ') + '"/><circle cx="' + pts[pts.length - 1].split(',')[0] + '" cy="' + pts[pts.length - 1].split(',')[1] + '" r="3"/></svg>';
+}
+function lireTemps(s) {   // « 1:45.3 » ou « 52.4 » → millisecondes
+  const m = String(s || '').trim().replace(',', '.').match(/^(?:(\d+)[:'])?(\d+(?:\.\d+)?)$/); if (!m) return null;
+  return Math.round(((+m[1] || 0) * 60 + parseFloat(m[2])) * 1000);
+}
+function etatObjectif(f, o) {
+  const r = recordsDe(f).find(x => x.nage === o.nage && x.d === +o.d), best = r ? r.best : null;
+  return { best: best, atteint: best !== null && best <= o.cible, reste: best !== null ? (best - o.cible) / 1000 : null };
+}
+/* Sceaux : calculés à partir des données (aucune case à cocher). Renvoie [{ s, date }] */
+function sceauxDe(f) {
+  const res = [], gagne = (id, date) => { if (date) res.push({ s: SCEAUX.find(x => x.id === id), date: date }); };
+  const ch = f.chronos || [];
+  gagne('premier-chrono', ch.length ? ch[0].date : null);
+  const meilleurs = {}; let dRec = null;
+  ch.filter(c => c.mode !== 'starter' && c.final).forEach(c => { const k = c.nage + '|' + c.d; if (meilleurs[k] && c.final < meilleurs[k] && !dRec) dRec = c.date; meilleurs[k] = Math.min(meilleurs[k] || Infinity, c.final); });
+  gagne('record', dRec);
+  let dObj = null; (f.objectifs || []).forEach(o => { const c = ch.find(x => x.mode !== 'starter' && x.final && x.nage === o.nage && +x.d === +o.d && x.final <= o.cible); if (c && (!dObj || c.date < dObj)) dObj = c.date; });
+  gagne('objectif', dObj);
+  let dG = null; NIVEAUX.forEach(n => { const l = competencesDe(n.id), a = f.acquis || {}; if (l.length && l.every(c => a[n.id + '|' + c])) { const d = l.map(c => a[n.id + '|' + c]).sort().pop(); if (!dG || d < dG) dG = d; } });
+  gagne('grimoire', dG);
+  const m = (f.niveaux || []).find(x => x.monte); gagne('metamorphose', m ? m.date : null);
+  const jours = [...new Set((f.volume || []).map(v => v.date))].sort(); const fid = SCEAUX.find(x => x.id === 'fidele');
+  gagne('fidele', jours.length >= fid.seuil ? jours[fid.seuil - 1] : null);
+  const vol = (f.volume || []).slice().sort((a, b) => a.date < b.date ? -1 : 1);
+  SCEAUX.filter(s => /^km/.test(s.id)).forEach(s => { let t = 0, d = null; vol.forEach(v => { t += v.m; if (!d && t >= s.seuil) d = v.date; }); gagne(s.id, d); });
+  return res;
+}
+function rangeeSceaux(f) {
+  const eus = sceauxDe(f), ids = eus.map(x => x.s.id);
+  return '<div class="sceaux">' + SCEAUX.map(s => { const e = eus.find(x => x.s.id === s.id); return '<span class="sceau' + (e ? ' eu' : '') + '" title="' + h(s.texte) + '">' + s.emoji + '<b>' + h(s.nom) + '</b><small>' + (e ? dateFr(e.date) : h(s.texte)) + '</small></span>'; }).join('') + '</div>' + (ids.length ? '' : '<p class="aide">Les sceaux se gagnent tout seuls : chronos, records, kilomètres, compétences, passage de niveau.</p>');
+}
+/* Carte de progression à copier et à envoyer soi-même aux parents (rien n'est envoyé par l'appli) */
+function carteParents(f) {
+  const n = niveau(f.niveau), p = progression(f), a = acquisDe(f, f.niveau), reste = competencesDe(f.niveau).filter(c => !a.includes(c));
+  let t = 'Carnet de progression de ' + f.prenom + ' – Le Grimoire des Nageurs (' + new Date().toLocaleDateString('fr-FR') + ')\n\n';
+  t += 'Niveau : ' + n.nom + ' (' + n.animal + ') – ' + p.n + ' compétence(s) sur ' + p.total + '\n';
+  if (a.length) t += 'Acquis :\n' + a.map(c => '✓ ' + c).join('\n') + '\n';
+  if (reste.length) t += '\nProchaines étapes :\n' + reste.slice(0, 3).map(c => '• ' + c).join('\n') + '\n';
+  else if (niveauSuivant(f.niveau)) t += '\nPrêt(e) pour le niveau ' + niveauSuivant(f.niveau).nom + ' !\n';
+  const r = recordsDe(f); if (r.length) t += '\nMeilleurs temps :\n' + r.map(x => '• ' + x.d + ' m ' + texteNage(x.nage) + ' : ' + chronoTxt(x.best) + (x.gain ? ' (' + String(x.gain).replace('.', ',') + ' % plus rapide qu\'au 1er chrono)' : '')).join('\n') + '\n';
+  (f.objectifs || []).forEach(o => { const e = etatObjectif(f, o); t += '\nObjectif ' + o.d + ' m ' + texteNage(o.nage) + ' en ' + chronoTxt(o.cible) + ' : ' + (e.atteint ? 'atteint 🎯' : e.reste !== null ? 'plus que ' + e.reste.toFixed(1).replace('.', ',') + ' s' : 'pas encore chronométré'); });
+  const s = sceauxDe(f); if (s.length) t += '\n\nSceaux gagnés : ' + s.map(x => x.s.emoji + ' ' + x.s.nom).join(', ') + '\n';
+  t += '\nVolume nagé : ' + volumeDe(f, AUJ().slice(0, 7)) + ' m ce mois-ci, ' + volumeDe(f) + ' m en tout.\n';
+  return t;
+}
+function montrerCarte(f) {
+  const w = ouvrirFeuille('<h2>📜 Carte de progression<button class="bouton clair fermer">✕</button></h2><p class="aide">Relis, puis copie-la pour l\'envoyer toi-même aux parents ou au nageur (WhatsApp, SMS, mail). L\'appli n\'envoie rien.</p><div class="champ"><textarea id="carteT" style="min-height:340px">' + h(carteParents(f)) + '</textarea></div><div class="actions"><button class="bouton ok" id="copier">📋 Copier</button></div>');
+  w.querySelector('.fermer').onclick = fermerFeuille;
+  w.querySelector('#copier').onclick = () => { const x = w.querySelector('#carteT'); (navigator.clipboard ? navigator.clipboard.writeText(x.value) : Promise.reject()).then(() => toast('Copié 📋')).catch(() => { x.select(); document.execCommand('copy'); toast('Copié 📋'); }); };
+}
+/* Ce qui est nouveau aujourd'hui pour un nageur (pour le résumé de cours) */
+function nouveautesDuJour(f) {
+  const j = AUJ(), a = f.acquis || {}, comps = Object.keys(a).filter(k => a[k] === j).map(k => k.split('|').slice(1).join('|'));
+  const sc = sceauxDe(f).filter(x => x.date === j).map(x => x.s.emoji + ' ' + x.s.nom);
+  const pass = (f.niveaux || []).filter(x => x.date === j && x.monte).map(x => 'passe en ' + niveau(x.vers).nom + ' (' + niveau(x.vers).animal + ')');
+  return { comps: comps, sceaux: sc, passages: pass };
+}
+
+/* ============================================================
    10. NAGEURS : fiches (prénom, nom facultatif, niveau, note, chronos). L'avatar = l'animal du niveau : il évolue avec lui.
    ============================================================ */
 function vueNageurs() {
   let html = '<div class="barre"><h2 style="margin:0">Nageurs</h2><span style="flex:1"></span><button class="bouton" id="nouveau">＋ Nouveau nageur</button></div>' +
     '<p class="aide">Prénom, et initiale du nom si tu veux (2e lettre en cas de doublon). Pas de date de naissance ni d\'info de santé. Tout reste sur cet appareil.</p><div class="liste">';
   const tri = D.nageurs.slice().sort((a, b) => NIVEAUX.findIndex(n => n.id === a.niveau) - NIVEAUX.findIndex(n => n.id === b.niveau) || a.prenom.localeCompare(b.prenom));
-  html += tri.map(f => { const n = niveau(f.niveau); return '<div class="item" style="--c:' + n.couleur + '" data-n="' + f.id + '">' + avatar(f) + '<div class="txt"><b>' + h(nomCourt(f)) + '</b><small>' + n.nom + ' · ' + volumeDe(f, new Date().toISOString().slice(0, 7)) + ' m ce mois · ' + (f.chronos || []).length + ' chrono(s)' + (f.note ? ' · ' + h(f.note) : '') + '</small></div><span>✏️</span></div>'; }).join('') || '<div class="vide">Aucun nageur. Ils se créent aussi tout seuls quand tu tapes un prénom dans un cours.</div>';
+  html += tri.map(f => { const n = niveau(f.niveau); return '<div class="item" style="--c:' + n.couleur + '" data-n="' + f.id + '">' + avatar(f) + '<div class="txt"><b>' + h(nomCourt(f)) + '</b> ' + jauge(f) + '<small>' + n.nom + ' · ' + volumeDe(f, new Date().toISOString().slice(0, 7)) + ' m ce mois · ' + (f.chronos || []).length + ' chrono(s) · ' + sceauxDe(f).map(x => x.s.emoji).join('') + (f.note ? ' · ' + h(f.note) : '') + '</small></div><span>✏️</span></div>'; }).join('') || '<div class="vide">Aucun nageur. Ils se créent aussi tout seuls quand tu tapes un prénom dans un cours.</div>';
   $('#vue').innerHTML = html + '</div>';
   $('#nouveau').onclick = () => editerNageur(null);
   document.querySelectorAll('[data-n]').forEach(el => el.onclick = () => editerNageur(fiche(el.dataset.n)));
@@ -848,16 +988,32 @@ function editerNageur(f0) {
     '<div class="rangee"><div class="champ" style="flex:1"><label>Prénom</label><input type="text" id="prenom" value="' + h(f.prenom) + '"></div><div class="champ" style="flex:1"><label>Initiale du nom (facultatif)</label><input type="text" id="nom" value="' + h(f.nom || '') + '" placeholder="ex. M (si tu tapes le nom, seule l\'initiale est gardée)"></div>' +
     '<div class="champ mini"><label>Niveau (l\'animal suit)</label><select class="menu" id="niv">' + options(NIVEAUX.map(x => ({ v: x.id, t: x.nom + ' · ' + x.animal })), f.niveau) + '</select></div></div>' +
     '<div class="champ"><label>Note (progrès, point à travailler)</label><textarea id="note">' + h(f.note) + '</textarea></div>' +
+    (f0 ? '<div class="carte"><div class="barre" style="margin:0 0 6px"><b>📜 Compétences ' + h(niveau(f.niveau).animal) + '</b>' + jauge(f) + '<span style="flex:1"></span><button class="bouton clair" id="carteP">📜 Carte pour les parents</button></div>' + listeCompetences(f) +
+      (progression(f).total && progression(f).n === progression(f).total && niveauSuivant(f.niveau) ? '<button class="bouton ok" id="passer">🦋 Passer en ' + niveauSuivant(f.niveau).nom + '</button>' : '') + '</div>' +
+      '<div class="carte"><b>🏵️ Sceaux</b>' + rangeeSceaux(f) + '</div>' +
+      '<div class="carte"><b>🏆 Records et progrès</b>' + (recordsDe(f).length ? '<table class="chronos">' + recordsDe(f).map(r => '<tr><td>' + r.d + ' m ' + texteNage(r.nage) + '</td><td><b>' + chronoTxt(r.best) + '</b></td><td>' + courbe(r.liste) + '</td><td class="aide">' + (r.gain ? '−' + String(r.gain).replace('.', ',') + ' % depuis le 1er chrono' : r.liste.length + ' chrono(s)') + '</td></tr>').join('') + '</table>' : '<p class="aide">Pas encore de chrono complet. Le meilleur temps de chaque nage et distance s\'affichera ici, avec sa courbe.</p>') +
+      '<div style="margin-top:8px"><b>🎯 Objectifs</b>' + (f.objectifs || []).map((o, k) => { const e = etatObjectif(f, o); return '<div class="objectif' + (e.atteint ? ' ok' : '') + '">' + o.d + ' m ' + texteNage(o.nage) + ' en <b>' + chronoTxt(o.cible) + '</b> · ' + (e.atteint ? 'atteint 🎯' : e.reste !== null ? 'plus que ' + e.reste.toFixed(1).replace('.', ',') + ' s' : 'pas encore chronométré') + ' <button class="bouton clair" data-os="' + k + '" style="min-height:32px;padding:0 10px">✕</button></div>'; }).join('') +
+      '<div class="rangee" style="margin-top:6px"><select class="menu" id="oD">' + options(DISTANCES.map(x => ({ v: x, t: x + ' m' })), 50) + '</select><select class="menu" id="oN">' + options(NAGES.filter(x => x.id !== 'choix').map(x => ({ v: x.id, t: x.nom })), 'crawl') + '</select><input class="texte" id="oT" placeholder="temps visé, ex. 0:48.5" inputmode="decimal" style="width:170px"><button class="bouton clair" id="oA">＋ Objectif</button></div></div></div>' : '') +
     '<div class="carte"><b>🌊 Volume nagé</b> : ' + volumeDe(f, new Date().toISOString().slice(0, 7)) + ' m ce mois-ci · ' + volumeDe(f) + ' m en tout · environ ' + Math.round(volumeDe(f) / 1000 * KCAL_PAR_KM) + ' kcal en tout <span class="aide">(estimation grossière : ' + KCAL_PAR_KM + ' kcal par km)</span></div>' +
     ((f.coups || []).length ? '<div class="champ"><label>✋ Coups de bras (sur 1 longueur)</label><table class="chronos">' + f.coups.slice(-8).reverse().map(c => '<tr><td>' + c.date.split('-').reverse().join('/') + '</td><td>' + texteNage(c.nage) + '</td><td><b>' + c.n + '</b></td><td class="aide">bassin ' + ((LONGUEURS_BASSIN.find(l => l.id === c.bassin) || {}).nom || '') + '</td></tr>').join('') + '</table></div>' : '') +
-    (ch.length ? '<div class="champ"><label>Chronos</label><table class="chronos">' + ch.map(c => '<tr><td>' + c.date.split('-').reverse().join('/') + '</td><td>' + c.d + ' m ' + texteNage(c.nage) + '</td><td><b>' + (c.mode !== 'starter' ? (c.final ? chronoTxt(c.final) : 'incomplet') : c.temps.map(chronoTxt).join(' · ')) + '</b></td><td class="aide">' + (c.mode === 'test' ? '🎯 test · ' : '') + (c.mode !== 'starter' ? 'splits ' + c.splits.map(chronoTxt).join(' / ') : 'starter ' + mmss(c.inter)) + '</td></tr>').join('') + '</table></div>' : '') +
+    (ch.length ? '<details class="champ"><summary class="aide">Tous les chronos (' + ch.length + ')</summary><table class="chronos">' + ch.map(c => '<tr><td>' + c.date.split('-').reverse().join('/') + '</td><td>' + c.d + ' m ' + texteNage(c.nage) + '</td><td><b>' + (c.mode !== 'starter' ? (c.final ? chronoTxt(c.final) : 'incomplet') : c.temps.map(chronoTxt).join(' · ')) + '</b></td><td class="aide">' + (c.mode === 'test' ? '🎯 test · ' : '') + (c.mode !== 'starter' ? 'splits ' + c.splits.map(chronoTxt).join(' / ') : 'starter ' + mmss(c.inter)) + '</td></tr>').join('') + '</table></details>' : '') +
     '<div class="actions"><button class="bouton ok" id="ok">✓ Enregistrer</button>' + (f0 ? '<button class="bouton danger droite" id="sup">🗑 Supprimer la fiche</button>' : '') + '</div>');
   w.querySelector('.fermer').onclick = () => { fermerFeuille(); afficher(); };
   w.querySelector('#ok').onclick = () => {
     const p = w.querySelector('#prenom').value.trim(); if (!p) return;
-    f.prenom = p; f.nom = initiale(w.querySelector('#nom').value.trim(), p, f); f.niveau = w.querySelector('#niv').value; f.note = w.querySelector('#note').value.trim();
-    if (!f0) D.nageurs.push(f); enregistrer(); fermerFeuille(); afficher();
+    f.prenom = p; f.nom = initiale(w.querySelector('#nom').value.trim(), p, f); lireCompetences(w); changerNiveau(f, w.querySelector('#niv').value); f.note = w.querySelector('#note').value.trim();
+    if (!f0) D.nageurs.push(f); enregistrer(); fermerFeuille(); proposerPassage([f], afficher);
   };
+  // Objectifs, passage de niveau, carte parents : on garde d'abord ce qui a été coché/tapé, puis on rouvre la fiche
+  const garderPuis = fn => { lireCompetences(w); f.note = w.querySelector('#note').value.trim(); fn(); enregistrer(); fermerFeuille(); editerNageur(f); };
+  if (w.querySelector('#oA')) w.querySelector('#oA').onclick = () => {
+    const t = lireTemps(w.querySelector('#oT').value); if (!t) { toast('Temps visé : par ex. 0:48.5 ou 48.5'); return; }
+    garderPuis(() => { f.objectifs = (f.objectifs || []).concat({ nage: w.querySelector('#oN').value, d: +w.querySelector('#oD').value, cible: t, date: AUJ() }); });
+  };
+  w.querySelectorAll('[data-os]').forEach(b => b.onclick = () => garderPuis(() => f.objectifs.splice(+b.dataset.os, 1)));
+  if (w.querySelector('#passer')) w.querySelector('#passer').onclick = () => garderPuis(() => { const v = niveauSuivant(f.niveau); changerNiveau(f, v.id); toast('🦋 ' + f.prenom + ' devient ' + v.animal + ' !'); });
+  if (w.querySelector('#carteP')) w.querySelector('#carteP').onclick = () => { lireCompetences(w); enregistrer(); montrerCarte(f); };
+  w.querySelectorAll('.comp input').forEach(c => c.onchange = () => c.closest('.comp').classList.toggle('ok', c.checked));
   const s = w.querySelector('#sup'); if (s) s.onclick = () => confirmer('Supprimer la fiche de ' + f.prenom + ' ?', () => {
     D.nageurs = D.nageurs.filter(x => x !== f); D.cours.nageurs = D.cours.nageurs.filter(x => x !== f.id);
     D.bassin.lignes.forEach(L => L.nageurs = L.nageurs.filter(x => x !== f.id)); D.groupes.forEach(g => g.lignes.forEach(L => L.nageurs = L.nageurs.filter(x => x !== f.id)));
@@ -874,8 +1030,13 @@ function vueReglages() {
     '<div class="carte"><b>💾 Sauvegarde</b><p class="aide">Tout est gardé sur cet appareil. Une fois par semaine, crée un fichier de sauvegarde (rangé dans « Fichiers » sur l\'iPad). Il sert aussi à passer tes séances sur un autre appareil. Dernière sauvegarde : ' + d + '.</p>' +
     '<div class="actions"><button class="bouton" id="sauver">💾 Sauvegarder dans un fichier</button><label class="bouton clair" style="display:inline-flex;align-items:center">📂 Restaurer un fichier<input type="file" id="fichier" accept=".json,application/json" style="display:none"></label></div></div>' +
     '<div class="carte"><b>⏱ Chrono</b><p class="aide">Écart entre deux nageurs au départ du starter : <select class="menu" id="ecart">' + options([0, 5, 10, 15].map(s => ({ v: s, t: s + ' s' })), CH.ecart) + '</select></p></div>' +
+    '<div class="carte"><b>📜 Compétences par niveau</b><p class="aide">Une compétence par ligne. Si tu changes l\'écriture d\'une compétence, elle repart non cochée chez les nageurs.</p>' +
+      NIVEAUX.map(n => '<div class="champ"><label style="color:' + n.couleur + '">' + n.nom + ' · ' + n.animal + '</label><textarea data-cp="' + n.id + '" style="min-height:120px">' + h(competencesDe(n.id).join('\n')) + '</textarea></div>').join('') +
+      '<div class="actions"><button class="bouton" id="cpOk">✓ Garder ces listes</button><button class="bouton clair" id="cpRaz">Revenir à la proposition de départ</button></div></div>' +
     '<div class="carte"><b>Remise à zéro</b><p class="aide">Efface tout ce qui est sur cet appareil et remet les séances de départ. Fais une sauvegarde avant.</p><button class="bouton danger" id="raz">Tout effacer</button></div>' +
     '<p class="aide">Version ' + VERSION_APPLI + ' · coût 0 € · ' + D.seances.length + ' séances · ' + D.biblio.length + ' exercices · ' + D.nageurs.length + ' nageurs</p>';
+  $('#cpOk').onclick = () => { D.competences = {}; document.querySelectorAll('[data-cp]').forEach(t => D.competences[t.dataset.cp] = t.value.split('\n').map(x => x.trim()).filter(Boolean)); enregistrer(); toast('Compétences gardées'); };
+  $('#cpRaz').onclick = () => confirmer('Revenir aux listes de départ ?', () => { delete D.competences; enregistrer(); vueReglages(); });
   $('#ecart').onchange = ev => { CH.ecart = +ev.target.value; D.ecart = CH.ecart; enregistrer(); };
   $('#sauver').onclick = () => {
     D.derniereSauvegarde = Date.now(); enregistrer();
