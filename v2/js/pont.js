@@ -56,6 +56,7 @@ V2.appeler = function (fn, args) {
 V2.lire = function () {
   if (V2.mode() === 'demo') return Promise.resolve(V2.donneesDemo());
   return V2.appeler('appDonnees', []).then(function (d) {
+    V2.Djour = V2.iso(V2.aujourdhui()); // jour où ces données ont été calculées
     try { localStorage.setItem('v2-donnees', JSON.stringify({ t: Date.now(), d: d })); } catch (e) { /* mémoire pleine : tant pis */ }
     return d;
   });
@@ -87,7 +88,11 @@ V2.lireAgenda = function (debutIso, nb) {
   return p.then(function (l) {
     for (var i = 0; i < nb; i++) V2.AG[V2.iso(V2.plusJours(V2.lireIso(debutIso), i))] = [];
     (l || []).forEach(function (e) { (V2.AG[e.jour] = V2.AG[e.jour] || []).push(e); });
+    // 16/12 : agenda des 14 jours gardé sur l'appareil → le lendemain, les quêtes du jour s'affichent dès l'ouverture
+    try { localStorage.setItem('v2-agenda', JSON.stringify(V2.AG)); } catch (e) { /* */ }
     V2.agendaOk = true; return l;
   }, function () { V2.agendaOk = false; return null; });
 };
 V2.evenementsDu = function (iso) { return V2.AG[iso] || null; };
+// Au démarrage : on reprend l'agenda gardé (affichage immédiat, remplacé dès que le script répond)
+try { V2.AG = JSON.parse(localStorage.getItem('v2-agenda') || '{}') || {}; } catch (e) { V2.AG = {}; }

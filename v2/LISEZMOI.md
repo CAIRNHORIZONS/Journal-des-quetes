@@ -19,3 +19,6 @@ Règles : 400 lignes au plus par fichier ; on remplace une fonction à sa place,
 Ce premier jet lit le script actuel (`appDonnees`) et, depuis le 13/12, `appAgendaV2`, `appContactV2`, `appMissiveV2` (`drivecode/v2_part.js` de journal-source). Si ces fonctions ne sont pas encore publiées, l'appli se contente d'aujourd'hui et demain. Les scripts V2 séparés par domaine viendront ensuite.
 
 Fresques de fond : déposer `fresques/jour.jpg`, `plan.jpg`, `voliere.jpg`, `tresor.jpg` et les brancher dans `v2.css` (`--fresque-…`).
+
+## Historique
+- 16/12/2026 : ouverture instantanée (l'appli démarre sur sa copie, `sw.js` v2-8 ; l'agenda de 14 jours est gardé sur l'appareil, donc les quêtes du jour s'affichent tout de suite le matin, puis se mettent à jour en fond ; données et agenda demandés en même temps). « Table rase » remplacée par la carte repliable « Quêtes en retard » (quêtes cochables / glissables, mention « en retard · échéance », bouton « Faire table rase » dessous, état replié gardé).

@@ -38,22 +38,38 @@ V2.vues.jour = (function () {
   function quetesDuJour(D) {
     var auj = V2.iso(V2.aujourdhui()), ag = V2.evenementsDu(auj) || [];
     var notes = function (q) { var e = ag.filter(function (x) { return x.cle === q.cle || (x.titre === q.titre && x.debut === q.debut); })[0]; return e ? e.notes : ''; };
-    var ev = ((D.aventure || {}).quetes || []).filter(function (q) { return q.jour === auj; }).map(function (q) {
+    var chap = function (q) { return q.type === 'rdv' || /^R\d/.test(q.titre) || q.agenda === 'Prodémial' ? 'observatoire' : /campus|cours|sentinelle|elsport|aquamira/.test(q.type || '') || q.agenda === 'Natation' ? 'oceane' : 'chimeres'; };
+    var sources = ((D.aventure || {}).quetes || []).filter(function (q) { return q.jour === auj; });
+    // 16/12 : données gardées d'un autre jour (ouverture du matin) → on montre tout de suite l'agenda gardé sur l'appareil,
+    // remplacé par les vraies quêtes dès que le script répond
+    if (V2.Djour && V2.Djour !== auj) sources = ag.map(function (e) { return { cle: e.cle, titre: e.titre, debut: e.debut, fin: e.fin, lieu: e.lieu, agenda: e.agenda, fait: false }; });
+    var ev = sources.map(function (q) {
       return { genre: 'ev', cle: q.cle, titre: q.titre, debut: q.debut, fin: q.fin, lieu: q.lieu, montant: q.montant, fait: !!q.fait,
-        notes: notes(q), auto: false, chap: q.type === 'rdv' || /^R\d/.test(q.titre) ? 'observatoire' : /campus|cours|sentinelle|elsport|aquamira/.test(q.type) ? 'oceane' : 'chimeres' };
+        notes: notes(q), auto: false, chap: chap(q) };
     });
-    var ta = (D.taches || []).filter(function (t) { return t.echeanceIso === auj && !t.aVenir; }).map(function (t) {
-      return { genre: 'tache', n: t.n, titre: t.tache, notes: t.notes, debut: '', chap: V2.chapitreDe(t.section), fait: !!t.fait };
-    });
+    var ta = (D.taches || []).filter(function (t) { return t.echeanceIso === auj && !(t.debutIso && t.debutIso > auj); }).map(tacheEnQuete);
     return ev.concat(ta).sort(function (a, b) { return (a.debut || '99') < (b.debut || '99') ? -1 : 1; });
   }
 
+  function tacheEnQuete(t) {
+    return { genre: 'tache', n: t.n, titre: t.tache, notes: t.notes, debut: '', chap: V2.chapitreDe(t.section), fait: !!t.fait, echeance: t.echeance };
+  }
+
+  // 16/12 (demande de Cairn) : les quêtes en retard s'affichent comme des quêtes, dans une carte repliable, « Faire table rase » dessous.
+  // Le retard est recalculé sur l'appareil : juste même avec des données gardées de la veille.
+  function quetesEnRetard(D) {
+    var auj = V2.iso(V2.aujourdhui());
+    return (D.taches || []).filter(function (t) { return t.echeanceIso && t.echeanceIso < auj; })
+      .sort(function (a, b) { return a.echeanceIso < b.echeanceIso ? -1 : 1; })
+      .map(function (t) { var q = tacheEnQuete(t); q.retard = true; return q; });
+  }
+
   function ligne(q, grise) {
-    var detail = [q.debut ? q.debut + (q.fin ? '–' + q.fin : '') : (q.genre === 'tache' ? 'à poser dans l’agenda' : 'toute la journée'), q.lieu].filter(Boolean).join(' · ');
+    var detail = [q.retard ? 'en retard · échéance ' + (q.echeance || '') : q.debut ? q.debut + (q.fin ? '–' + q.fin : '') : (q.genre === 'tache' ? 'à poser dans l’agenda' : 'toute la journée'), q.lieu].filter(Boolean).join(' · ');
     return '<div class="ligne c-' + q.chap + (q.fait ? ' faite' : '') + (grise ? ' grise' : '') + '" data-id="' + esc(q.genre === 'ev' ? q.cle : q.n) + '">' +
       '<div class="ligne-fond"><span class="g">⟶ Reporter</span><span class="d">Supprimer ✕</span></div>' +
       '<div class="ligne-corps"><span class="heure">' + esc(q.debut || '·') + '</span>' +
-      '<div class="ligne-texte"><div class="ligne-titre">' + esc(q.titre) + '</div><div class="ligne-detail">' + esc(detail) +
+      '<div class="ligne-texte"><div class="ligne-titre">' + esc(q.titre) + '</div><div class="ligne-detail' + (q.retard ? ' retard' : '') + '">' + esc(detail) +
       (q.auto ? ' · compté tout seul' : '') + '</div>' +
       (q.notes ? '<div class="ligne-notes">' + q.notes.split('\n').map(function (l) { return '<span>' + esc(l.replace(/^[•\-*]\s*/, '')) + '</span>'; }).join('') + '</div>' : '') + '</div>' +
       (q.montant ? '<span class="montant">' + V2.euros(q.montant) + '</span>' : '') +
@@ -62,8 +78,10 @@ V2.vues.jour = (function () {
 
   function afficher(D) {
     var el = V2.$('v-jour'), r = ritueldu(D), quetes = quetesDuJour(D), grise = !!(r && !r.complet);
-    var demain = ((D.jour || {}).agenda || []).filter(function (a) { return a.jour === 'dem'; });
-    var retard = (D.taches || []).filter(function (t) { return t.retard; });
+    // 16/12 : demain lu dans l'agenda de 14 jours (juste même avec des données de la veille), sinon dans appDonnees
+    var agDem = V2.evenementsDu(V2.iso(V2.plusJours(V2.aujourdhui(), 1)));
+    var demain = agDem ? agDem : ((D.jour || {}).agenda || []).filter(function (a) { return a.jour === 'dem'; });
+    var retard = quetesEnRetard(D), replie = localStorage.getItem('v2-retard-replie') === 'oui';
     var h = '';
     h += rectangle(D, r);
     h += '<div class="colonnes"><div>';
@@ -74,13 +92,15 @@ V2.vues.jour = (function () {
     h += '<div class="carte"><h2 class="titre-section">Demain</h2>' + (demain.length ? '<table class="table-simple">' + demain.map(function (a) {
       return '<tr><td>' + esc(a.journee ? '·' : a.debut) + '</td><td style="text-align:left">' + esc(a.titre) + '</td></tr>';
     }).join('') + '</table>' : '<p class="vide">Rien dans l’agenda.</p>') + '</div>';
-    h += '<div class="carte"><h2 class="titre-section">Table rase <small>' + retard.length + ' en retard</small></h2>' +
-      (retard.length ? '<p class="discret">' + retard.slice(0, 4).map(function (t) { return esc(t.tache); }).join(' · ') + (retard.length > 4 ? '…' : '') + '</p>' +
+    h += '<details class="carte" id="c-retard"' + (replie ? '' : ' open') + '><summary><h2 class="titre-section">Quêtes en retard <small>' + retard.length + ' ▾</small></h2></summary>' +
+      (retard.length ? retard.map(function (q) { return ligne(q, grise); }).join('') +
         '<div class="actions"><button class="bouton plein" id="b-table-rase">Faire table rase</button></div>'
-        : '<p class="vide">Aucune tâche en retard.</p>') + '</div>';
+        : '<p class="vide">Aucune quête en retard.</p>') + '</details>';
     h += '</div></div>';
     el.innerHTML = h;
-    brancher(D, el, quetes);
+    var cr = V2.$('c-retard');
+    if (cr) cr.addEventListener('toggle', function () { localStorage.setItem('v2-retard-replie', cr.open ? 'non' : 'oui'); });
+    brancher(D, el, quetes.concat(retard));
   }
 
   function brancher(D, el, quetes) {

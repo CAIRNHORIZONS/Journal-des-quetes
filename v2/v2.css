@@ -60,7 +60,7 @@ details.carte[open] > summary .titre-section { margin-bottom: 8px; }
 .ligne-texte { flex: 1; min-width: 0; }
 .ligne-titre { font-weight: 500; }
 .ligne-detail { font-size: 15px; color: var(--encre-2); }
-.ligne-detail .retard { color: var(--rouge); font-weight: 600; }
+.ligne-detail .retard, .ligne-detail.retard { color: var(--rouge); font-weight: 600; }
 .heure { font-family: "Cinzel", serif; font-size: 15px; min-width: 52px; color: var(--encre-2); }
 .montant { font-family: "Cinzel", serif; font-size: 15px; color: var(--or); white-space: nowrap; }
 .coche { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--sceau, var(--gris)); background: transparent; position: relative; }

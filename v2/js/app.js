@@ -43,14 +43,15 @@
     var etat = V2.$('etat'), b = V2.$('b-rafraichir');
     if (!V2.D) {
       var c = V2.mode() !== 'demo' && V2.copieLocale();
-      if (c) { V2.D = c.d; V2.afficherTout(); etat.textContent = 'copie du ' + new Date(c.t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+      if (c) { V2.D = c.d; V2.Djour = V2.iso(new Date(c.t)); V2.afficherTout(); etat.textContent = 'copie du ' + new Date(c.t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
     }
     etat.textContent = (etat.textContent ? etat.textContent + ' · ' : '') + 'mise à jour…'; b.disabled = true;
+    // 16/12 : l'agenda (14 jours) part en même temps que les données, au lieu d'attendre qu'elles arrivent
+    var auj = V2.aujourdhui(), lundi = V2.plusJours(auj, -((auj.getDay() + 6) % 7));
+    var agenda = V2.lireAgenda(V2.iso(lundi), 14);
     return V2.lire().then(function (d) {
       V2.D = d; bandeau(); V2.afficherTout(); etat.textContent = 'à jour ' + (d.maj || ''); b.disabled = false;
-      // agenda détaillé de cette semaine et de la suivante (notes des événements, semainier, anniversaires)
-      var auj = V2.aujourdhui(), lundi = V2.plusJours(auj, -((auj.getDay() + 6) % 7));
-      V2.lireAgenda(V2.iso(lundi), 14).then(function (l) {
+      agenda.then(function (l) {
         if (!l) { // fonction pas encore publiée : aujourd'hui et demain seulement, sans notes
           ((d.jour || {}).agenda || []).forEach(function (e) {
             var k = V2.iso(e.jour === 'auj' ? auj : V2.plusJours(auj, 1));
