@@ -39,18 +39,20 @@
     window.scrollTo(0, 0);
   }
 
-  V2.charger = function () {
+  V2.charger = function (forcer) {
     var etat = V2.$('etat'), b = V2.$('b-rafraichir');
     if (!V2.D) {
       var c = V2.mode() !== 'demo' && V2.copieLocale();
-      if (c) { V2.D = c.d; V2.afficherTout(); etat.textContent = 'copie du ' + new Date(c.t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+      if (c) { V2.D = c.d; V2.Djour = V2.iso(new Date(c.t)); V2.afficherTout(); etat.textContent = 'copie du ' + new Date(c.t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
     }
     etat.textContent = (etat.textContent ? etat.textContent + ' · ' : '') + 'mise à jour…'; b.disabled = true;
-    return V2.lire().then(function (d) {
-      V2.D = d; bandeau(); V2.afficherTout(); etat.textContent = 'à jour ' + (d.maj || ''); b.disabled = false;
-      // agenda détaillé de cette semaine et de la suivante (notes des événements, semainier, anniversaires)
-      var auj = V2.aujourdhui(), lundi = V2.plusJours(auj, -((auj.getDay() + 6) % 7));
-      V2.lireAgenda(V2.iso(lundi), 14).then(function (l) {
+    // 16/12 : l'agenda (14 jours) part en même temps que les données, au lieu d'attendre qu'elles arrivent
+    var auj = V2.aujourdhui(), lundi = V2.plusJours(auj, -((auj.getDay() + 6) % 7));
+    var agenda = V2.lireAgenda(V2.iso(lundi), 14);
+    var rendre = function (d) { V2.D = d; bandeau(); V2.afficherTout(); etat.textContent = 'à jour ' + (d.maj || ''); };
+    return V2.lire(forcer, rendre).then(function (d) {
+      b.disabled = false;
+      agenda.then(function (l) {
         if (!l) { // fonction pas encore publiée : aujourd'hui et demain seulement, sans notes
           ((d.jour || {}).agenda || []).forEach(function (e) {
             var k = V2.iso(e.jour === 'auj' ? auj : V2.plusJours(auj, 1));
@@ -97,7 +99,7 @@
   }
 
   document.querySelectorAll('.onglets button').forEach(function (b) { b.onclick = function () { montrer(b.dataset.vue); }; });
-  V2.$('b-rafraichir').onclick = function () { V2.charger(); };
+  V2.$('b-rafraichir').onclick = function () { V2.charger(true); }; // ↻ : tout est relu, Trésor et bilan compris
   V2.$('b-reglages').onclick = reglages;
   nuit(); setInterval(nuit, 10 * 60000);
   bandeau(); montrer(vue); V2.charger();
@@ -107,10 +109,14 @@
   // ou si les données ont plus de 10 minutes (sinon elle restait « bloquée sur hier »).
   var dernier = Date.now(), jourCharge = V2.iso(V2.aujourdhui());
   var charger0 = V2.charger;
-  V2.charger = function () { dernier = Date.now(); jourCharge = V2.iso(V2.aujourdhui()); montrer(vue); return charger0(); };
+  V2.charger = function (forcer) {
+    dernier = Date.now();
+    if (V2.iso(V2.aujourdhui()) !== jourCharge) { jourCharge = V2.iso(V2.aujourdhui()); montrer(vue); } // nouveau jour : date du titre ; sinon on ne remonte pas en haut de l'écran
+    return charger0(forcer);
+  };
   function retour() {
     if (document.visibilityState !== 'visible') return;
-    if (V2.iso(V2.aujourdhui()) !== jourCharge || Date.now() - dernier > 10 * 60000) V2.charger();
+    if (V2.iso(V2.aujourdhui()) !== jourCharge || Date.now() - dernier > 2 * 60000) V2.charger();
   }
   document.addEventListener('visibilitychange', retour);
   window.addEventListener('pageshow', retour);

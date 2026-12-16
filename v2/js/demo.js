@@ -49,6 +49,12 @@ V2.donneesDemo = function () {
       impayes: [{ id: 'C012', nom: 'Nina', du: 30 }, { id: 'C020', nom: 'Camille', du: 65 }],
       factures: [{ id: 'C003', nom: 'EL Sport', du: 0, structure: true }]
     },
+    courses: [
+      { ligne: 5, cat: 'Courses', quoi: 'Pâtes', pourquoi: 'Base', com: '' },
+      { ligne: 6, cat: 'Courses', quoi: 'Fruits : bananes, clémentines', pourquoi: 'Fruits de saison', com: '' },
+      { ligne: 12, cat: 'Courses — régulier', quoi: 'Œufs (boîte de 6)', pourquoi: 'Achat régulier', com: '' },
+      { ligne: 22, cat: 'Pro (Qonto)', quoi: 'Planches de natation', pourquoi: 'Cours débutants', com: 'Carte Qonto' }
+    ],
     aventure: {
       quetes: [
         { cle: 'EV1', titre: 'CP Léo, Bulle d\'O', jour: j(0), debut: '07:00', fin: '08:00', lieu: 'Bulle d\'O', type: 'cours', montant: 35, fait: true },
