@@ -228,3 +228,15 @@ body[data-vue=tresor] { --fresque: url("fresques/tresor.jpg"); }
 .listes > div:empty { display: none; }
 @media (min-width: 820px) { .listes { display: grid; grid-template-columns: 1fr; } .listes > div { columns: 2; column-gap: 18px; } .listes .carte, .listes .actions { break-inside: avoid; } }
 .chargement { text-align: center; font-style: italic; color: var(--encre-2); padding: 22px 12px; }
+
+/* 16/12 : carte Courses (Wish list), sous-sections repliables */
+.sous-courses { border-top: 1px solid var(--filet); padding: 6px 0; }
+.sous-courses > summary { list-style: none; cursor: pointer; font-family: "Cinzel", serif; font-size: 14px; color: var(--encre-2); padding: 4px 0; }
+.sous-courses > summary::-webkit-details-marker { display: none; }
+.sous-courses > summary::after { content: ' ▾'; font-size: 11px; }
+.sous-courses:not([open]) > summary::after { content: ' ▸'; }
+.article { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; }
+.article .coche { flex: none; }
+.article-quoi { font-size: 17px; }
+.article-info { font-size: 14px; color: var(--encre-2); font-style: italic; }
+.article.pris .article-quoi { text-decoration: line-through; opacity: .55; }

@@ -52,14 +52,40 @@ V2.appeler = function (fn, args) {
   });
 };
 
-// Lecture : toujours permise (sauf démonstration)
-V2.lire = function () {
-  if (V2.mode() === 'demo') return Promise.resolve(V2.donneesDemo());
-  return V2.appeler('appDonnees', []).then(function (d) {
-    V2.Djour = V2.iso(V2.aujourdhui()); // jour où ces données ont été calculées
-    try { localStorage.setItem('v2-donnees', JSON.stringify({ t: Date.now(), d: d })); } catch (e) { /* mémoire pleine : tant pis */ }
-    return d;
+// Lecture : toujours permise (sauf démonstration).
+// 16/12 (Cairn) : deux paquets préparés d'avance par le script (instantanés) :
+//  - léger (appLegerV2) à chaque ouverture : quêtes du jour, to-do, Volière, courses ;
+//  - complet (appCompletV2 : Trésor et bilan) une fois par jour, ou tout de suite avec ↻ (forcer).
+// rendre(D) est appelé à chaque paquet reçu. Tant que le script n'a pas ces fonctions, on lit appDonnees comme avant.
+V2.LEGERS = ['maj', 'taches', 'sms', 'resas', 'presages', 'xpJours', 'courses'];
+V2.lire = function (forcer, rendre) {
+  rendre = rendre || function () {};
+  if (V2.mode() === 'demo') { var dd = V2.donneesDemo(); rendre(dd); return Promise.resolve(dd); }
+  var auj = V2.iso(V2.aujourdhui()), copie = V2.copieLocale(), tc = (copie && copie.tc) || 0;
+  var base = V2.D || (copie && copie.d) || null, leger = null;
+  var inconnue = function (e) { return e && /Fonction inconnue/.test(e.message); };
+  var fusion = function () {
+    if (!base) return;
+    if (leger) {
+      V2.LEGERS.forEach(function (k) { if (k in leger) base[k] = leger[k]; });
+      base.aventure = Object.assign({}, base.aventure || {}, leger.aventure || {});
+    }
+    V2.Djour = auj;
+    try { localStorage.setItem('v2-donnees', JSON.stringify({ t: Date.now(), tc: tc, d: base })); } catch (e) { /* mémoire pleine : tant pis */ }
+    rendre(base);
+  };
+  var besoinComplet = forcer || !base || V2.iso(new Date(tc)) !== auj;
+  var pComplet = besoinComplet ? V2.appeler('appCompletV2', [!!forcer]).then(function (d) { base = d; tc = Date.now(); fusion(); },
+    function (e) {
+      if (!inconnue(e)) throw e;
+      if (forcer) return V2.appeler('appDonnees', []).then(function (d) { base = d; tc = Date.now(); fusion(); }); // script pas encore publié
+    }) : Promise.resolve();
+  // avec ↻ (forcer), le paquet complet contient tout, à jour : pas besoin du léger
+  var pLeger = forcer ? Promise.resolve() : V2.appeler('appLegerV2', []).then(function (l) { leger = l; fusion(); }, function (e) {
+    if (!inconnue(e)) throw e;
+    return V2.appeler('appDonnees', []).then(function (d) { base = d; tc = Date.now(); fusion(); }); // script pas encore publié
   });
+  return Promise.all([pComplet, pLeger]).then(function () { return base; });
 };
 // Dernière copie gardée sur l'appareil (affichée en attendant, avec son heure bien visible)
 V2.copieLocale = function () {

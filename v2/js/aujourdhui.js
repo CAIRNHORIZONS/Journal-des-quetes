@@ -96,8 +96,19 @@ V2.vues.jour = (function () {
       (retard.length ? retard.map(function (q) { return ligne(q, grise); }).join('') +
         '<div class="actions"><button class="bouton plein" id="b-table-rase">Faire table rase</button></div>'
         : '<p class="vide">Aucune quête en retard.</p>') + '</details>';
+    h += courses(D);
     h += '</div></div>';
     el.innerHTML = h;
+    el.querySelectorAll('details[data-plie]').forEach(function (d) {
+      d.addEventListener('toggle', function () { var p = plies(); p[d.dataset.plie] = !d.open; localStorage.setItem('v2-courses-plies', JSON.stringify(p)); });
+    });
+    el.querySelectorAll('[data-course]').forEach(function (b) {
+      b.onclick = function (e) {
+        var c = (D.courses || [])[Number(b.dataset.course)]; if (!c || c.pris) return;
+        var p = V2.pos(e, b); c.pris = true; V2.son('valider'); V2.cachet('🧺', p[0], p[1]); afficher(D);
+        V2.ecrire('appCocherCourseV2', [c.ligne, c.quoi, true], 'dans le panier');
+      };
+    });
     var cr = V2.$('c-retard');
     if (cr) cr.addEventListener('toggle', function () { localStorage.setItem('v2-retard-replie', cr.open ? 'non' : 'oui'); });
     brancher(D, el, quetes.concat(retard));
@@ -137,6 +148,28 @@ V2.vues.jour = (function () {
       V2.son('reporter');
       V2.ecrire('appTableRase', [], 'table rase faite').then(function () { if (V2.mode() === 'reel') V2.charger(); });
     };
+  }
+
+  // 16/12 (demande de Cairn) : carte « Courses » = la Wish list (Google Sheet), une sous-section repliable par catégorie.
+  // Cocher un article le coche dans la Wish list ; il reste barré jusqu'à la prochaine mise à jour.
+  function plies() { try { return JSON.parse(localStorage.getItem('v2-courses-plies') || '{}') || {}; } catch (e) { return {}; } }
+  var ORDRE = ['Courses', 'Courses — régulier', 'Pro (Qonto)'];
+  function courses(D) {
+    var l = D.courses || [], p = plies(), cats = [];
+    l.forEach(function (c) { if (cats.indexOf(c.cat) === -1) cats.push(c.cat); });
+    cats.sort(function (a, b) { var i = ORDRE.indexOf(a), j = ORDRE.indexOf(b); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || a.localeCompare(b, 'fr'); });
+    var reste = l.filter(function (c) { return !c.pris; }).length;
+    return '<details class="carte courses" data-plie="_carte"' + (p._carte ? '' : ' open') + '><summary><h2 class="titre-section">🧺 Courses <small>' + reste + ' à acheter ▾</small></h2></summary>' +
+      (l.length ? cats.map(function (cat) {
+        var items = l.map(function (c, i) { return { c: c, i: i }; }).filter(function (x) { return x.c.cat === cat; });
+        return '<details class="sous-courses" data-plie="' + esc(cat) + '"' + (p[cat] ? '' : ' open') + '><summary>' + esc(cat) + ' <small>' + items.filter(function (x) { return !x.c.pris; }).length + '</small></summary>' +
+          items.map(function (x) {
+            var c = x.c, info = [c.pourquoi, c.com].filter(Boolean).join(' · ');
+            return '<div class="article' + (c.pris ? ' pris' : '') + '"><button class="coche' + (c.pris ? ' faite' : '') + '" data-course="' + x.i + '" aria-label="Pris"></button>' +
+              '<div><div class="article-quoi">' + esc(c.quoi) + '</div>' + (info ? '<div class="article-info">' + esc(info) + '</div>' : '') + '</div></div>';
+          }).join('') + '</details>';
+      }).join('') : '<p class="vide">' + (D.leger === undefined && !D.courses ? 'La liste arrive avec la prochaine publication du script.' : 'Rien à acheter.') + '</p>') +
+      '<p class="discret">Ajouter un article : boîte à idées, en commençant par « Courses : … ».</p></details>';
   }
 
   function marquer(D, q) {
