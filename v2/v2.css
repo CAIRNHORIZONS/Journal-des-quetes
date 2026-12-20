@@ -245,3 +245,4 @@ body[data-vue=tresor] { --fresque: url("fresques/tresor.jpg"); }
 .alerte-sante .ligne-titre { color: var(--rouge); font-weight: 700; }
 .nuit .alerte-sante .ligne-corps { background: #3b1a14; }
 .alerte-sante a { color: var(--rouge); font-weight: 600; }
+.sante-actions { margin: 8px 0 4px; } #sante-aide .bouton { display: inline-block; margin-top: 6px; text-decoration: none; }

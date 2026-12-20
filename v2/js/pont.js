@@ -131,7 +131,7 @@ V2.santeGardee = function () { try { return JSON.parse(localStorage.getItem('v2-
 V2.lireSante = function () {
   if (V2.mode() === 'demo') return Promise.resolve(null);
   return V2.appeler('appAutomatismesV2', []).then(function (s) {
-    if (s && s.passageLe) try { localStorage.setItem('v2-sante', JSON.stringify({ passageLe: s.passageLe, notice: s.notice || '', lu: Date.now() })); } catch (e) { /* */ }
+    if (s && s.passageLe) try { localStorage.setItem('v2-sante', JSON.stringify({ passageLe: s.passageLe, notice: s.notice || '', script: s.script || '', lu: Date.now() })); } catch (e) { /* */ }
     return s;
   }, function () { return null; }); // fonction pas encore publiée, ou script muet : on garde la dernière heure connue
 };
@@ -140,5 +140,15 @@ V2.santeAlerte = function () {
   var s = V2.mode() === 'demo' ? null : V2.santeGardee();
   if (!s || !s.passageLe) return null;
   var h = (Date.now() - s.passageLe) / 36e5;
-  return h > V2.SANTE_HEURES ? { depuis: new Date(s.passageLe), heures: Math.floor(h), notice: s.notice } : null;
+  return h > V2.SANTE_HEURES ? { depuis: new Date(s.passageLe), heures: Math.floor(h), notice: s.notice, script: s.script } : null;
+};
+// Adresse de l'éditeur du script (là où on réautorise : choisir installerDeclencheurs, Exécuter, accepter).
+V2.santeEditeur = function (a) { return a && /^[\w-]{20,}$/.test(a.script || '') ? 'https://script.google.com/home/projects/' + a.script + '/edit' : 'https://script.google.com/home'; };
+// Bouton « Relancer maintenant » : le script réinstalle ses déclencheurs. Réussi → l'heure gardée est remise à maintenant.
+V2.relancerAutomatismes = function () {
+  return V2.appeler('appRelancerAutomatismesV2', []).then(function (r) {
+    var s = V2.santeGardee() || {}; s.passageLe = (r && r.passageLe) || Date.now(); s.lu = Date.now();
+    try { localStorage.setItem('v2-sante', JSON.stringify(s)); } catch (e) { /* */ }
+    return r;
+  });
 };

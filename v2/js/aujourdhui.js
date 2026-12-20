@@ -86,8 +86,29 @@ V2.vues.jour = (function () {
     return '<div class="ligne alerte-sante"><div class="ligne-corps"><span class="heure">⚠️</span><div class="ligne-texte">' +
       '<div class="ligne-titre">Automatismes arrêtés depuis ' + (a.heures >= 48 ? Math.floor(a.heures / 24) + ' jours' : a.heures + ' h') + '</div>' +
       '<div class="ligne-detail">Dernier passage : ' + esc(quand) + '. SMS, rappels, Dominique et factures ne partent plus.</div>' +
-      '<div class="ligne-notes"><span>Tableau de suivi › menu Automatisations › Tout synchroniser (autoriser si Google le demande), puis Activer les automatismes.</span></div>' +
+      '<div class="actions sante-actions"><button class="bouton rouge" id="b-relancer">🔧 Relancer maintenant</button></div>' +
+      '<div class="ligne-notes" id="sante-aide" hidden><span>Le script ne répond plus : il faut le réautoriser. Touche le bouton ci-dessous, puis dans l’éditeur (navigateur en « version ordinateur ») : en haut, choisis <b>installerDeclencheurs</b>, touche <b>Exécuter</b> et accepte l’autorisation Google.</span>' +
+      '<a class="bouton plein" href="' + esc(V2.santeEditeur(a)) + '" target="_blank" rel="noopener">Ouvrir le script</a></div>' +
       (lien ? '<div class="ligne-detail">' + lien + '</div>' : '') + '</div></div></div>';
+  }
+
+  // 20/12 (Cairn) : un bouton dans l'appli pour relancer tout de suite, depuis le téléphone ou la tablette.
+  // 1) le script répond : il réinstalle ses déclencheurs → la quête rouge disparaît ;
+  // 2) il ne répond plus (autorisation retombée) : on affiche le lien vers l'éditeur du script et le geste à faire.
+  function brancherSante(D, el) {
+    var b = el.querySelector('#b-relancer');
+    if (!b) return;
+    b.onclick = function () {
+      var aide = el.querySelector('#sante-aide');
+      if (V2.mode() !== 'reel') { aide.hidden = false; V2.toast('Mode essai : rien n’est relancé, ouvre le script.'); return; }
+      b.disabled = true; b.textContent = 'Relance en cours…';
+      V2.relancerAutomatismes().then(function (r) {
+        V2.son('valider'); V2.toast((r && r.msg) || 'Automatismes relancés'); afficher(D);
+      }, function (e) {
+        b.disabled = false; b.textContent = '🔧 Réessayer'; aide.hidden = false;
+        V2.toast('⚠️ Relance impossible depuis l’appli : ' + e.message);
+      });
+    };
   }
 
   function afficher(D) {
@@ -126,6 +147,7 @@ V2.vues.jour = (function () {
     var cr = V2.$('c-retard');
     if (cr) cr.addEventListener('toggle', function () { localStorage.setItem('v2-retard-replie', cr.open ? 'non' : 'oui'); });
     brancher(D, el, quetes.concat(retard));
+    brancherSante(D, el);
   }
 
   function brancher(D, el, quetes) {
