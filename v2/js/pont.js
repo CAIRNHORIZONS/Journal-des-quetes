@@ -122,3 +122,23 @@ V2.lireAgenda = function (debutIso, nb) {
 V2.evenementsDu = function (iso) { return V2.AG[iso] || null; };
 // Au démarrage : on reprend l'agenda gardé (affichage immédiat, remplacé dès que le script répond)
 try { V2.AG = JSON.parse(localStorage.getItem('v2-agenda') || '{}') || {}; } catch (e) { V2.AG = {}; }
+
+// 20/12 (Cairn) : santé des automatismes. L'heure du dernier passage de « Tout synchroniser » (appAutomatismesV2)
+// est gardée sur l'appareil : si le script ne répond plus du tout, on compare avec la dernière heure connue.
+// Plus de 24 h sans passage → quête rouge en tête des quêtes du jour (aujourdhui.js).
+V2.SANTE_HEURES = 24;
+V2.santeGardee = function () { try { return JSON.parse(localStorage.getItem('v2-sante') || 'null'); } catch (e) { return null; } };
+V2.lireSante = function () {
+  if (V2.mode() === 'demo') return Promise.resolve(null);
+  return V2.appeler('appAutomatismesV2', []).then(function (s) {
+    if (s && s.passageLe) try { localStorage.setItem('v2-sante', JSON.stringify({ passageLe: s.passageLe, notice: s.notice || '', lu: Date.now() })); } catch (e) { /* */ }
+    return s;
+  }, function () { return null; }); // fonction pas encore publiée, ou script muet : on garde la dernière heure connue
+};
+/** null si tout va bien (ou rien de connu) ; sinon { depuis: Date, heures, notice }. */
+V2.santeAlerte = function () {
+  var s = V2.mode() === 'demo' ? null : V2.santeGardee();
+  if (!s || !s.passageLe) return null;
+  var h = (Date.now() - s.passageLe) / 36e5;
+  return h > V2.SANTE_HEURES ? { depuis: new Date(s.passageLe), heures: Math.floor(h), notice: s.notice } : null;
+};

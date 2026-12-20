@@ -76,6 +76,20 @@ V2.vues.jour = (function () {
       (q.auto ? '' : '<button class="coche' + (q.fait ? ' faite' : '') + '" aria-label="Valider"></button>') + '</div></div>';
   }
 
+  // 20/12 (Cairn) : si les automatismes n'ont pas tourné depuis 24 h, une quête rouge en tête des quêtes du jour (pas à cocher :
+  // elle disparaît toute seule quand le script repart). Heure lue dans le script, gardée sur l'appareil (pont.js).
+  function alerteSante() {
+    var a = V2.santeAlerte();
+    if (!a) return '';
+    var quand = a.depuis.toLocaleString('fr-FR', { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    var lien = /^https:\/\//.test(a.notice || '') ? ' <a href="' + esc(a.notice) + '" target="_blank" rel="noopener">Notice « Si ça casse »</a>' : '';
+    return '<div class="ligne alerte-sante"><div class="ligne-corps"><span class="heure">⚠️</span><div class="ligne-texte">' +
+      '<div class="ligne-titre">Automatismes arrêtés depuis ' + (a.heures >= 48 ? Math.floor(a.heures / 24) + ' jours' : a.heures + ' h') + '</div>' +
+      '<div class="ligne-detail">Dernier passage : ' + esc(quand) + '. SMS, rappels, Dominique et factures ne partent plus.</div>' +
+      '<div class="ligne-notes"><span>Tableau de suivi › menu Automatisations › Tout synchroniser (autoriser si Google le demande), puis Activer les automatismes.</span></div>' +
+      (lien ? '<div class="ligne-detail">' + lien + '</div>' : '') + '</div></div></div>';
+  }
+
   function afficher(D) {
     var el = V2.$('v-jour'), r = ritueldu(D), quetes = quetesDuJour(D), grise = !!(r && !r.complet);
     // 16/12 : demain lu dans l'agenda de 14 jours (juste même avec des données de la veille), sinon dans appDonnees
@@ -86,7 +100,7 @@ V2.vues.jour = (function () {
     h += rectangle(D, r);
     h += '<div class="colonnes"><div>';
     h += '<div class="carte"><h2 class="titre-section">Quêtes du jour <small>' + quetes.filter(function (q) { return q.fait; }).length + ' / ' + quetes.length + '</small></h2>' +
-      (quetes.length ? quetes.map(function (q) { return ligne(q, grise); }).join('') : '<p class="vide">Rien de prévu dans l’agenda aujourd’hui.</p>') +
+      alerteSante() + (quetes.length ? quetes.map(function (q) { return ligne(q, grise); }).join('') : '<p class="vide">Rien de prévu dans l’agenda aujourd’hui.</p>') +
       (V2.agendaOk === false ? '<p class="discret">Les notes des événements arrivent après la publication du script (ce soir, 21 h 12).</p>' : '') + '</div>';
     h += '</div><div>';
     h += '<div class="carte"><h2 class="titre-section">Demain</h2>' + (demain.length ? '<table class="table-simple">' + demain.map(function (a) {
