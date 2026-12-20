@@ -49,6 +49,7 @@
     // 16/12 : l'agenda (14 jours) part en même temps que les données, au lieu d'attendre qu'elles arrivent
     var auj = V2.aujourdhui(), lundi = V2.plusJours(auj, -((auj.getDay() + 6) % 7));
     var agenda = V2.lireAgenda(V2.iso(lundi), 14);
+    V2.lireSante().then(function () { if (V2.D) V2.vues.jour.afficher(V2.D); }); // 20/12 : santé des automatismes
     var rendre = function (d) { V2.D = d; bandeau(); V2.afficherTout(); etat.textContent = 'à jour ' + (d.maj || ''); };
     return V2.lire(forcer, rendre).then(function (d) {
       b.disabled = false;

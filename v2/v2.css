@@ -240,3 +240,9 @@ body[data-vue=tresor] { --fresque: url("fresques/tresor.jpg"); }
 .article-quoi { font-size: 17px; }
 .article-info { font-size: 14px; color: var(--encre-2); font-style: italic; }
 .article.pris .article-quoi { text-decoration: line-through; opacity: .55; }
+/* 20/12 : quête rouge « Automatismes arrêtés » (santé des automatismes) */
+.alerte-sante .ligne-corps { --sceau: var(--rouge); background: #f6ddd6; }
+.alerte-sante .ligne-titre { color: var(--rouge); font-weight: 700; }
+.nuit .alerte-sante .ligne-corps { background: #3b1a14; }
+.alerte-sante a { color: var(--rouge); font-weight: 600; }
+.sante-actions { margin: 8px 0 4px; } #sante-aide .bouton { display: inline-block; margin-top: 6px; text-decoration: none; }
