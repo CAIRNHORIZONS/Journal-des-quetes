@@ -136,6 +136,10 @@ body.v-salle:has(.arme.combat) #fab-quete{display:none!important}
 @keyframes ar-pose{0%{opacity:0}50%{opacity:1}}@keyframes ar-pose1{0%{opacity:1}50%{opacity:0}}
 @media (prefers-reduced-motion:reduce){.ar-sold img{animation:none!important}.ar-sold .f2{opacity:0}}
 
+/* Illustrations des séances et du bilan (22/12) */
+.ar-illus{display:block;width:100%;height:170px;object-fit:cover;object-position:center 30%;border-radius:10px;margin:0 0 10px}
+.ar-illus.ar-adoub{height:220px;object-position:center 45%}
+
 /* Portes d'entrée (22/12, validées par Cairn) : cadre de pierre + 2 battants qui pivotent, puis on avance dans la salle */
 #portes{position:fixed;inset:0;z-index:20;cursor:pointer;perspective:1200px;overflow:hidden;transition:opacity .5s 1.2s}
 #portes .pbox{position:absolute;left:50%;top:50%;width:max(100vw,calc(100dvh*768/1360));aspect-ratio:768/1360;transform:translate(-50%,-50%);transition:transform 1.4s cubic-bezier(.5,0,.3,1) .5s}
@@ -288,6 +292,14 @@ function armeNbChauffe(e) { var n = e.chauffe == null ? 1 : +e.chauffe || 0; if 
 function armeDureeEchauf(l) { return (l || []).reduce(function (a, x) { return a + (+x.duree || 0); }, 0); }
 function armeDisques(p) { var r = (p - 20) / 2, out = []; if (!(r > 0)) return 'barre seule'; [20, 10, 5, 2.5, 1.25].forEach(function (d) { while (r >= d - 1e-9) { out.push(armeKg(d)); r -= d; } }); return out.join(' + '); }
 
+// Illustrations des séances (22/12, validées par Cairn) : seulement dans l'appli à part (ARME_SCENE).
+// Jambes = cavalier, Poussée = bélier, Tirage = archère et poule rousse ; bilan = adoubement.
+function armeIllus(nom) {
+  if (!window.ARME_SCENE) return '';
+  var n = String(nom || '').toLowerCase(), f = /jambe|leg/.test(n) ? 'cavalier' : /pouss|push/.test(n) ? 'belier' : /tirage|pull|dos/.test(n) ? 'archere' : '';
+  var pos = { cavalier: '30%', belier: '62%', archere: '35%' }[f];
+  return f ? '<img class="ar-illus" style="object-position:center ' + pos + '" src="img/seance-' + f + '.webp" alt="" loading="lazy">' : '';
+}
 /* ================= accueil de la Salle d'arme ================= */
 // Décor animé (22/12, validé par Cairn) : seulement dans l'appli à part (ARME_SCENE défini par salle_seule/modele.html).
 // 2 images par soldat (colosse au curl, porteur de veau), l'appli alterne les poses ; décor et sprites dans salle/img/.
@@ -312,7 +324,7 @@ function vueSalle() {
   if (enCours && enCours.combat && Date.now() - (enCours.maj || 0) < 6 * 3600e3) html += '<div class="carte arme-alerte">⚔ Combat <b>' + esc(enCours.combat) + '</b> interrompu (' + armeNbFaites(enCours) + ' séries notées). <button class="or" id="arme-reprendre">Reprendre</button> <button class="gris" id="arme-jeter">Abandonner</button></div>';
   A.combats.forEach(function (c) {
     var groupes = armeGrouper(c.exos);
-    html += '<div class="carte arme-combat' + (c.nom === A.aujourdhui ? ' du-jour' : '') + '"><div class="arme-ct"><b>⚔ ' + esc(c.nom) + '</b><small>' + esc(c.jour) + '</small></div>'
+    html += '<div class="carte arme-combat' + (c.nom === A.aujourdhui ? ' du-jour' : '') + '">' + armeIllus(c.nom) + '<div class="arme-ct"><b>⚔ ' + esc(c.nom) + '</b><small>' + esc(c.jour) + '</small></div>'
       + (c.echauf && c.echauf.length ? '<div class="arme-ligne ar-chauffe-l"><span>🔥 Échauffement</span><small>' + c.echauf.length + ' étapes · ' + Math.round(armeDureeEchauf(c.echauf) / 60) + ' min</small></div>' : '')
       + groupes.map(function (g) { var e = g[0]; return '<div class="arme-ligne"><span>' + g.map(function (x) { return esc(x.nom); }).join(' <i>ou</i> ') + '</span><small>' + (armeNbChauffe(e) ? armeNbChauffe(e) + ' échauff. + ' : '') + e.series + ' × ' + e.min + '–' + e.max + ' · ' + (e.poids === null ? 'à calibrer' : armeKg(e.poids) + ' kg') + ' · ' + armeT(e.recup) + '</small></div>'; }).join('')
       + '<button class="plein arme-go" data-combat="' + esc(c.nom) + '">Entrer en combat</button></div>';
@@ -573,7 +585,7 @@ function armeEnvoyerEnAttente() { if (armeProfil()) return; (armeLire('arme-a-en
 function armeBilan() {
   var c = ARME.c, z = $('ar-bilan'); if (!z) return; z.hidden = false;
   var prog = (c.resultat && c.resultat.progression) || [];
-  var html = '<div class="ch-titre">Bilan du combat</div><div class="ar-totaux"><div><b class="e">' + armeT(c.totE) + '</b><span>effort</span></div><div><b class="r">' + armeT(c.totR) + '</b><span>récup</span></div><div><b class="t">' + armeT(c.totT) + '</b><span>inter-exos</span></div><div><b>' + armeT(c.dureeTot) + '</b><span>combat</span></div></div>';
+  var html = (window.ARME_SCENE ? '<img class="ar-illus ar-adoub" src="img/seance-adoubement.webp" alt="">' : '') + '<div class="ch-titre">Bilan du combat</div><div class="ar-totaux"><div><b class="e">' + armeT(c.totE) + '</b><span>effort</span></div><div><b class="r">' + armeT(c.totR) + '</b><span>récup</span></div><div><b class="t">' + armeT(c.totT) + '</b><span>inter-exos</span></div><div><b>' + armeT(c.dureeTot) + '</b><span>combat</span></div></div>';
   if (c.totW) html += '<p class="doux ar-chauffe-l">🔥 dont ' + armeT(c.totW) + ' d’échauffement</p>';
   html += '<div class="ar-verdicts">' + (prog.length ? prog.map(function (p) { return '<div><span>' + esc(p.exo) + '</span><em>' + esc(p.msg) + (p.apres != null ? ' → ' + armeKg(p.apres) + ' kg' : '') + '</em></div>'; }).join('') : '<div class="doux">La progression s’affiche dès que le combat est enregistré.</div>') + '</div>';
   html += '<div class="ch-titre">Progression</div><p class="doux">Combats précédents, et aujourd’hui en doré.</p>';
