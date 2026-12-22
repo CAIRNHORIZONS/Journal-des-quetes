@@ -223,6 +223,12 @@ body[data-vue=jour] { --fresque: url("fresques/jour.jpg"); }
 body[data-vue=plan] { --fresque: url("fresques/plan.jpg"); }
 body[data-vue=voliere] { --fresque: url("fresques/voliere.jpg"); }
 body[data-vue=tresor] { --fresque: url("fresques/tresor.jpg"); }
+/* Plan de campagne filtré sur un chapitre : sa fresque en fond (22/12) */
+body[data-vue=plan][data-chap=observatoire] { --fresque: url("fresques/observatoire.jpg"); }
+body[data-vue=plan][data-chap=oceane] { --fresque: url("fresques/oceane.jpg"); }
+body[data-vue=plan][data-chap=fete] { --fresque: url("fresques/fete.jpg"); }
+body[data-vue=plan][data-chap=intendance] { --fresque: url("fresques/intendance.jpg"); }
+body[data-vue=plan][data-chap=chimeres] { --fresque: url("fresques/chimeres.jpg"); }
 :root.nuit body::before { background: linear-gradient(#1f1910d8, #1f1910ec), var(--fresque) center / cover no-repeat, #1f1910; }
 
 .listes > div:empty { display: none; }
