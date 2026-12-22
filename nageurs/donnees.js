@@ -4,11 +4,11 @@
 
 // Niveaux : ordre du plus faible au plus fort (volet 9 et 11 du cahier des charges, décidé 09/12 et 10/12)
 const NIVEAUX = [
-  { id: 'debutant',      nom: 'Débutant',      animal: 'Grenouille', emoji: '🐸', image: 'animaux/grenouille.svg', couleur: '#3f9d4b', abrege: false },
-  { id: 'debrouille',    nom: 'Débrouillé',    animal: 'Loutre',     emoji: '🦦', image: 'animaux/loutre.svg', couleur: '#2f6fc0', abrege: false },
-  { id: 'intermediaire', nom: 'Intermédiaire', animal: 'Manchot',    emoji: '🐧', image: 'animaux/manchot.svg', couleur: '#d9b21c', abrege: true },
-  { id: 'confirme',      nom: 'Confirmé',      animal: 'Dauphin',    emoji: '🐬', image: 'animaux/dauphin.svg', couleur: '#e07a1f', abrege: true },
-  { id: 'avance',        nom: 'Avancé',        animal: 'Orque',      emoji: '🐋', image: 'animaux/orque.svg', couleur: '#c0392b', abrege: true }
+  { id: 'debutant',      nom: 'Débutant',      animal: 'Grenouille', emoji: '🐸', image: 'animaux/grenouille.webp', couleur: '#3f9d4b', abrege: false },
+  { id: 'debrouille',    nom: 'Débrouillé',    animal: 'Loutre',     emoji: '🦦', image: 'animaux/loutre.webp', couleur: '#2f6fc0', abrege: false },
+  { id: 'intermediaire', nom: 'Intermédiaire', animal: 'Manchot',    emoji: '🐧', image: 'animaux/manchot.webp', couleur: '#d9b21c', abrege: true },
+  { id: 'confirme',      nom: 'Confirmé',      animal: 'Dauphin',    emoji: '🐬', image: 'animaux/dauphin.webp', couleur: '#e07a1f', abrege: true },
+  { id: 'avance',        nom: 'Avancé',        animal: 'Orque',      emoji: '🐋', image: 'animaux/orque.webp', couleur: '#c0392b', abrege: true }
 ];
 
 // Nages : « court » = écriture C/D/B/P/4N pour intermédiaire et plus (volet 9 §6)
