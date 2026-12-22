@@ -1,6 +1,6 @@
 // Salle d'arme : page gardée en cache pour s'ouvrir tout de suite, même sans réseau au fond de la salle (les combats attendent sur le téléphone)
-const CACHE = 'salle-v11';
-const FICHIERS = ['./', 'index.html', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-180.png'];
+const CACHE = 'salle-v12';
+const FICHIERS = ['./', 'index.html', 'manifest.webmanifest', 'icone-192.png', 'icone-512.png', 'icone-180.png', 'img/decor.jpg', 'img/curl-1.webp', 'img/curl-2.webp', 'img/boeuf-1.webp', 'img/boeuf-2.webp', 'img/battant-g.webp', 'img/battant-d.webp', 'img/cadre.webp'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('salle-') && x !== CACHE).map(x => caches.delete(x))))); self.clients.claim(); });
 self.addEventListener('fetch', e => {

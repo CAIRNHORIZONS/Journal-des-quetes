@@ -125,10 +125,32 @@ body.v-salle:has(.arme.combat) #fab-quete{display:none!important}
 .ar-det .ar-corr[aria-expanded="true"]{border-style:solid;border-color:var(--ar-or)}
 .ar-corr-l td{padding:6px 5px}.ar-corr-l td>div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.ar-corr-l span{font-size:.75rem;color:var(--doux);text-transform:uppercase;letter-spacing:.06em}
 .ar-corr-l button{min-width:40px;min-height:40px;font-size:1.1rem;padding:0}.ar-corr-l b{min-width:2.5em;text-align:center;font-variant-numeric:tabular-nums}
+/* Décor animé de l'accueil (appli à part, 22/12) */
+.ar-scene{position:relative;height:min(52vh,420px);margin:calc(-12px - env(safe-area-inset-top)) -16px 0;background:url(img/decor.jpg) center 62%/cover no-repeat;overflow:hidden}
+.ar-scene::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(20,12,4,.25),transparent 30%,transparent 70%,var(--fond));pointer-events:none}
+.ar-sold{position:absolute;bottom:4%;width:42%;max-width:220px;aspect-ratio:600/760;z-index:1}
+.ar-sold img{position:absolute;inset:0;width:100%;height:100%}
+.ar-sold.s1{left:2%}.ar-sold.s2{right:2%}
+.ar-sold.s1 .f1{animation:ar-pose1 1.4s steps(1) infinite}.ar-sold.s1 .f2{animation:ar-pose 1.4s steps(1) infinite}
+.ar-sold.s2 .f1{animation:ar-pose1 2.4s steps(1) infinite}.ar-sold.s2 .f2{animation:ar-pose 2.4s steps(1) infinite}
+@keyframes ar-pose{0%{opacity:0}50%{opacity:1}}@keyframes ar-pose1{0%{opacity:1}50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.ar-sold img{animation:none!important}.ar-sold .f2{opacity:0}}
 
+/* Portes d'entrée (22/12, validées par Cairn) : cadre de pierre + 2 battants qui pivotent, puis on avance dans la salle */
+#portes{position:fixed;inset:0;z-index:20;cursor:pointer;perspective:1200px;overflow:hidden;transition:opacity .5s 1.2s}
+#portes .pbox{position:absolute;left:50%;top:50%;width:max(100vw,calc(100dvh*768/1360));aspect-ratio:768/1360;transform:translate(-50%,-50%);transition:transform 1.4s cubic-bezier(.5,0,.3,1) .5s}
+#portes .pbox img{position:absolute;inset:0;width:100%;height:100%;transition:transform 1.2s cubic-bezier(.6,.05,.3,1)}
+#portes .bg{transform-origin:13.5% 50%}#portes .bd{transform-origin:87.2% 50%}
+#portes.ouvert .bg{transform:rotateY(-100deg)}#portes.ouvert .bd{transform:rotateY(100deg)}
+#portes.ouvert .pbox{transform:translate(-50%,-50%) scale(2.2)}
+#portes.ouvert{pointer-events:none;opacity:0}
+#portes .sceau{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:110px;height:110px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#d0473a,#a3261b 60%,#6e140c);display:grid;place-items:center;color:#ffe9c9;font:700 15px/1.1 Cinzel,serif;text-align:center;box-shadow:0 6px 16px rgba(0,0,0,.5);transition:opacity .4s}
+#portes.ouvert .sceau{opacity:0}
+@media (prefers-reduced-motion:reduce){#portes,#portes *{transition:none!important}}
 </style>
 </head>
 <body>
+<div id="portes" role="button" tabindex="0" aria-label="Ouvrir les portes de la salle d’arme"><div class="pbox"><img class="bg" src="img/battant-g.webp" alt=""><img class="bd" src="img/battant-d.webp" alt=""><img src="img/cadre.webp" alt=""></div><div class="sceau">Touche<br>pour<br>entrer</div></div>
 <main id="v-salle"><div class="vide">La salle d’arme s’ouvre…</div></main>
 <div id="toast" role="status"></div>
 <script>
@@ -137,6 +159,12 @@ function $(i) { return document.getElementById(i); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function toast(m) { var t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { t.classList.remove('on'); }, 2600); }
 function allerVue() {} // pas d'autres vues ici
+var ARME_SCENE = true; // décor animé de l'accueil (salle_app.js › armeScene)
+(function () { // portes : on touche, elles s'ouvrent, puis disparaissent
+  var p = $('portes'); if (!p) return;
+  var ouvrir = function () { if (p.classList.contains('ouvert')) return; p.classList.add('ouvert'); setTimeout(function () { p.remove(); }, 1900); };
+  p.onclick = ouvrir; p.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') ouvrir(); };
+})();
 try { if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('nuit'); } catch (e) {}
 // Clé de l'application : la même que le Journal et la Boîte à idées (même adresse : déjà connue si l'une est installée)
 var CLE = (function () {
@@ -261,6 +289,13 @@ function armeDureeEchauf(l) { return (l || []).reduce(function (a, x) { return a
 function armeDisques(p) { var r = (p - 20) / 2, out = []; if (!(r > 0)) return 'barre seule'; [20, 10, 5, 2.5, 1.25].forEach(function (d) { while (r >= d - 1e-9) { out.push(armeKg(d)); r -= d; } }); return out.join(' + '); }
 
 /* ================= accueil de la Salle d'arme ================= */
+// Décor animé (22/12, validé par Cairn) : seulement dans l'appli à part (ARME_SCENE défini par salle_seule/modele.html).
+// 2 images par soldat (colosse au curl, porteur de veau), l'appli alterne les poses ; décor et sprites dans salle/img/.
+function armeScene() {
+  if (!window.ARME_SCENE) return '';
+  var s = function (cl, n) { return '<div class="ar-sold ' + cl + '"><img class="f1" src="img/' + n + '-1.webp" alt=""><img class="f2" src="img/' + n + '-2.webp" alt=""></div>'; };
+  return '<div class="ar-scene" aria-hidden="true">' + s('s1', 'curl') + s('s2', 'boeuf') + '</div>';
+}
 function ouvrirSalle() { allerVue('salle'); vueSalle(); }
 function vueSalle() {
   var v = $('v-salle'); if (!v) return;
@@ -272,7 +307,7 @@ function vueSalle() {
     return;
   }
   var A = ARME.data, enCours = armeLire('arme-encours'), attente = armeLire('arme-a-envoyer') || [];
-  var html = '<div class="arme"><div class="arme-tete"><div class="arme-titre">🛡️ Salle d’arme' + ' de ' + esc(armeProfil() || 'Cairn') + '</div><p class="doux">' + (A.aujourdhui ? 'Aujourd’hui : combat <b>' + esc(A.aujourdhui) + '</b>' : 'Pas de combat prévu aujourd’hui.') + '</p></div>' + armeBarreProfil();
+  var html = '<div class="arme">' + armeScene() + '<div class="arme-tete"><div class="arme-titre">🛡️ Salle d’arme' + ' de ' + esc(armeProfil() || 'Cairn') + '</div><p class="doux">' + (A.aujourdhui ? 'Aujourd’hui : combat <b>' + esc(A.aujourdhui) + '</b>' : 'Pas de combat prévu aujourd’hui.') + '</p></div>' + armeBarreProfil();
   if (attente.length) html += '<div class="carte arme-alerte">⏳ ' + attente.length + ' combat' + (attente.length > 1 ? 's' : '') + ' pas encore enregistré' + (attente.length > 1 ? 's' : '') + ' (réseau). <button class="or" id="arme-renvoyer">Réessayer</button></div>';
   if (enCours && enCours.combat && Date.now() - (enCours.maj || 0) < 6 * 3600e3) html += '<div class="carte arme-alerte">⚔ Combat <b>' + esc(enCours.combat) + '</b> interrompu (' + armeNbFaites(enCours) + ' séries notées). <button class="or" id="arme-reprendre">Reprendre</button> <button class="gris" id="arme-jeter">Abandonner</button></div>';
   A.combats.forEach(function (c) {
