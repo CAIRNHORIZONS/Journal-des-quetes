@@ -79,6 +79,7 @@ V2.vues.plan = (function () {
 
   function afficher(D) {
     var el = V2.$('v-plan'), toutes = taches(D);
+    document.body.dataset.chap = etat.chap || ''; // fresque du chapitre choisi en fond (22/12)
     var liste = toutes.filter(function (t) { return !etat.chap || t.chap === etat.chap; });
     var h = '<div class="sceaux"><button data-chap="" class="' + (etat.chap ? '' : 'actif') + '"><span class="sceau c-agenda">✦</span>Tout</button>' +
       V2.CHAPITRES.map(function (c) {
