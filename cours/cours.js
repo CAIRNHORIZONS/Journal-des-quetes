@@ -1,0 +1,451 @@
+/* Cours particuliers (31/12/2026) – 1 à 3 nageurs. Sections :
+   1 mémoire  2 passerelle Google  3 calculs (niveau, priorité, résumé)
+   4 écrans : accueil, client, qui, seance, chrono, observer (diagnostic), bilan  5 départ
+   Même serveur et même clé que le Journal. Fonctions du script : appDiagLire, appDiagClient, appDiagEnregistrer (diagnostic_part.js).
+   Aucun nom de nageur dans ce fichier : tout vient du Carnet des séances. */
+(function () {
+'use strict';
+// ===== 1. Mémoire de l'appareil =====
+const DEMO = window.COURS_DEMO || null, P = DEMO ? 'cours-demo-' : 'cours-';
+const API = 'https://script.google.com/macros/s/AKfycbyJnnZpvxjD49iS-2nT9j0VMxLHY9k9exzrR4W17hedh1TV29pyT0rIRAe9GUOnOFHi/exec';
+const RES = ['Pas encore', 'En cours', 'Acquis'];
+const NIVEAUX = ['Grenouille', 'Loutre', 'Manchot', 'Dauphin', 'Orque'];
+function lireM(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+function garder(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Mémoire de l\'appareil pleine ou bloquée : range vite dans le Carnet.'); } }
+const CLE = (function () {   // rangée par le Journal sous « cle-quetes », en texte simple
+  if (DEMO) return 'demo';
+  try {
+    const m = location.search.match(/[?&]cle=([A-Za-z0-9]+)/);
+    if (m) { localStorage.setItem('cle-quetes', m[1]); history.replaceState(null, '', location.pathname); }
+    return localStorage.getItem('cle-quetes') || '';
+  } catch (e) { return ''; }
+})();
+let D = DEMO || lireM(P + 'donnees', null);      // données du Carnet, gardées pour marcher sans réseau
+let S = lireM(P + 'seance', null) || neuve();    // saisie en cours
+let file = lireM(P + 'file', []);                // saisies pas encore rangées dans le Carnet
+let etatReseau = '';
+function auj() { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+function neuve() { return { sid: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), exos: [], mesures: {}, bassin: 25, vue: 'accueil', date: auj(), type: 'Diagnostic', nageurs: [], frise: '', rep: {}, defaut: {}, niveau: {}, travail: {}, seul: {} }; }
+function sauver(change) { if (change) S.change = true; garder(P + 'seance', S); }
+
+// ===== 2. Passerelle avec le script Google =====
+function appeler(fn, args) {
+  if (DEMO) return Promise.resolve(fn === 'appDiagClient' ? DEMO.fiches[args[0]] : { ok: true });
+  return fetch(API, { method: 'POST', body: JSON.stringify({ action: 'app', fn: fn, args: [CLE].concat(args) }) })
+    .catch(() => { throw new Error('Pas de réseau'); }).then(r => r.text())
+    .then(t => { let d; try { d = JSON.parse(t); } catch (e) { throw new Error('Le script Google ne répond pas correctement'); }
+      if (!d.ok) throw new Error(d.erreur === 'Fonction inconnue.' ? 'Le script n\'est pas encore à jour pour cette appli' : d.erreur || 'Erreur du script'); return d.r; });
+}
+function rafraichir() {
+  if (DEMO || !CLE) return Promise.resolve();
+  return appeler('appDiagLire', []).then(r => { D = r; frais = {}; garder(P + 'fiches', fiches); [...new Set(coursRestants().filter(c => c.date === auj()).map(c => c.id))].reduce((p, id) => p.then(() => ouvrirFiche(id)), Promise.resolve()); garder(P + 'donnees', D); etatReseau = ''; if (S.vue === 'accueil') dessiner(); })
+    .catch(e => { etatReseau = e.message; if (S.vue === 'accueil') dessiner(); });
+}
+let envoi = false;
+function viderFile() {
+  if (envoi || !file.length || DEMO || !CLE) return Promise.resolve();
+  envoi = true; const lot = file.slice(); let rate = '', faits = 0;
+  // Une saisie refusée ne bloque pas les suivantes ; elle reste sur l'appareil.
+  return lot.reduce((p, x) => p.then(() => appeler('appDiagEnregistrer', [x.saisie])).then(() => { faits++; file = file.filter(y => y !== x); garder(P + 'file', file.length ? file : null); }, e => { rate = e.message; }), Promise.resolve())
+    .then(() => {
+      envoi = false; etatReseau = rate;
+      if (!rate && file.length) return viderFile();   // corrigée pendant l'envoi
+      toast(rate ? 'Gardé sur l\'appareil, pas encore rangé : ' + rate + '.' : 'Rangé dans le Carnet des séances.');
+      if (faits) return rafraichir().then(() => { if (rate) { etatReseau = rate; if (S.vue === 'accueil') dessiner(); } });
+      if (S.vue === 'accueil') dessiner();
+    });
+}
+
+// ===== 3. Calculs =====
+const cleN = n => n.id + '|' + n.nom.trim().toLowerCase();
+const cleE = (f, e, sens) => f.nom.trim().toLowerCase() + '|' + e.n + '|' + (sens || '');
+const sensDe = e => e.deuxSens ? ['Ventral', 'Dorsal'] : [''];
+const nageur = k => S.nageurs.find(n => cleN(n) === k);
+const passe = k => ((D && D.nageurs.find(n => cleN(n) === k)) || {}).notes || {};
+const dit = (k, c) => (S.rep[k] || {})[c];
+/** Dernier résultat connu : aujourd'hui, sinon le Carnet. undefined = jamais observé. */
+function resultat(k, c) { const r = dit(k, c); if (r === 0 || r > 0) return r; const p = passe(k)[c]; return p && !(r === null && p.fin[1] === S.date) ? p.fin[0] : undefined; }
+/** Une étape en deux sens n'est acquise que si le ventre ET le dos le sont. */
+function etatEtape(k, f, e) { const r = sensDe(e).map(s => resultat(k, cleE(f, e, s))); return r.every(x => x === undefined) ? undefined : Math.min.apply(null, r.map(x => x === undefined ? 1 : x)); }
+const frise = nom => D.frises.find(f => f.nom.toLowerCase() === nom.toLowerCase());
+/** Niveau PROPOSÉ (règle à valider par Cairn) : il choisit toujours lui-même. */
+function niveauPropose(k) {
+  const acquis = (nom, max) => { const f = frise(nom); return !!f && f.etapes.filter(e => !max || e.n <= max).every(e => etatEtape(k, f, e) === 2); };
+  const vu = nom => { const f = frise(nom); return !!f && f.etapes.some(e => etatEtape(k, f, e) !== undefined); };
+  if (!D.frises.some(f => vu(f.nom))) return '';
+  if (['Crawl adulte', 'Dos', 'Brasse', 'Papillon'].every(n => acquis(n))) return 'Orque';
+  if (acquis('Crawl adulte', 6) && acquis('Dos')) return 'Dauphin';
+  if (acquis('Crawl adulte', 4)) return 'Manchot';
+  const g = frise('Grand débutant'), e8 = g && g.etapes.find(e => e.n === 8);
+  if ((e8 && etatEtape(k, g, e8) === 2) || !vu('Grand débutant')) return 'Loutre';
+  return 'Grenouille';
+}
+/** Étapes observées et pas encore acquises, dans l'ordre des frises : la première est la priorité proposée. */
+function aTravailler(k) { const l = []; D.frises.forEach(f => f.etapes.forEach(e => { const r = etatEtape(k, f, e); if (r !== undefined && r < 2) l.push({ f, e, r, c: cleE(f, e) }); })); return l; }
+function priorite(k) { const l = aTravailler(k); return l.find(x => x.c === S.travail[k]) || l[0] || null; }
+function acquisDuJour(k) { const l = []; D.frises.forEach(f => f.etapes.forEach(e => { if (sensDe(e).some(s => dit(k, cleE(f, e, s)) === 2) && etatEtape(k, f, e) === 2) l.push(e.titre); })); return l; }
+function progres(k) {
+  const l = [], p = passe(k);
+  D.frises.forEach(f => f.etapes.forEach(e => sensDe(e).forEach(s => { const c = cleE(f, e, s), r = resultat(k, c), d = p[c]; if (d && r > d.debut[0]) l.push(e.titre + (s ? (s === 'Dorsal' ? ' (dos)' : ' (ventre)') : '') + ' : ' + RES[d.debut[0]] + ' → ' + RES[r]); })));
+  return l;
+}
+/** Choix de Cairn, sinon le plus haut entre le niveau déjà rangé et le proposé : jamais de descente automatique. */
+const niveauDe = k => S.niveau[k] || [(nageur(k) || {}).niveau || '', niveauPropose(k)].sort((a, b) => NIVEAUX.indexOf(b) - NIVEAUX.indexOf(a))[0];
+/** Texte à coller dans l'événement de l'agenda : le script y lit « Résumé : ». Un texte par client. */
+function resume(id) {
+  const ns = S.nageurs.filter(n => n.id === id), qui = (n, t) => ns.length > 1 ? n.nom + ', ' + t : t;
+  const vus = []; D.frises.forEach(f => f.etapes.forEach(e => { if (ns.some(n => sensDe(e).some(s => dit(cleN(n), cleE(f, e, s)) !== undefined))) vus.push(e.titre); }));
+  const fait = S.exos.length ? S.exos.slice(0, 5).map(x => x.texte.replace(/[.;]/g, ',')).join(', ') : S.type === 'Diagnostic' ? 'premier bilan dans l\'eau' : S.type === 'Bilan' ? 'bilan des progrès' : vus.slice(0, 4).join(', ');
+  const ok = ns.map(n => ({ n, l: acquisDuJour(cleN(n)).slice(-3) })).filter(x => x.l.length).map(x => qui(x.n, x.l.join(', '))).join(' ; ');
+  const tr = ns.map(n => ({ n, p: priorite(cleN(n)) })).filter(x => x.p).map(x => qui(x.n, '« ' + x.p.e.titre + ' » (' + x.p.e.texte.replace(/\s*\([^)]*\)/g, '') + ')')).join(' ; ');
+  return 'Résumé : Fait : ' + (fait || 'séance') + '.' + (ok ? ' Réussi : ' + ok + '.' : '') + (tr ? ' À travailler : ' + tr + '.' : '') + (ns.some(n => S.seul[cleN(n)]) ? ' Avec séance.' : '');
+}
+/** Exercices pour le Carnet : une ligne par nageur et par chrono gardé ; sans chrono, une seule ligne. */
+function exosEnvoi() {
+  const l = [];
+  S.exos.forEach((x, i) => S.nageurs.forEach(n => {
+    const base = { id: n.id, nageur: n.nom, ref: x.id, ordre: i + 1, texte: x.texte, d: x.d || 0, nage: x.nage || '', remarque: x.remarque || '' }, m = (S.mesures[x.id] || {})[cleN(n)] || [];
+    if (!m.length) l.push(Object.assign({ passage: 0, ms: 0, splits: [] }, base));
+    m.forEach((c, j) => l.push(Object.assign({}, base, { d: c.d, passage: j + 1, ms: c.ms, splits: c.splits })));
+  }));
+  return l;
+}
+const contenu = () => S.exos.length || Object.values(S.rep).some(r => Object.values(r).some(x => x !== null));
+/** Met la séance en file pour le Carnet. Renvoyer la même séance la corrige. */
+function mettreEnFile() {
+  S.range = true; S.change = false; garder(P + 'seance', S); if (DEMO) return;
+  file = file.filter(x => x.cle !== S.sid).concat([{ cle: S.sid, saisie: saisie() }]); garder(P + 'file', file); viderFile();
+}
+function saisie() {
+  const notes = [];
+  S.nageurs.forEach(n => { const k = cleN(n); D.frises.forEach(f => f.etapes.forEach(e => sensDe(e).forEach(s => {
+    const c = cleE(f, e, s), r = dit(k, c); if (r === undefined) return;
+    notes.push({ id: n.id, nageur: n.nom, frise: f.nom, n: e.n, sens: s, resultat: r === null ? '' : RES[r], defaut: r === null ? '' : (S.defaut[k + '|' + cleE(f, e)] || '') });
+  }))); });
+  return { sid: S.sid, date: S.date, type: S.type, notes, exercices: exosEnvoi(), fiches: S.nageurs.map(n => { const k = cleN(n), p = priorite(k), x = { id: n.id, nageur: n.nom, public: n.public || '', niveau: niveauDe(k) }; if (p) x.travail = p.e.titre + ' : ' + p.e.texte; return x; }) };
+}
+
+// ===== 4. Écrans =====
+const $ = s => document.querySelector(s), app = $('#app'), pied = $('#pied');
+const h = t => String(t === null || t === undefined ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const image = a => NIVEAUX.indexOf(a) >= 0 ? '<img class="animal" alt="" src="animaux/' + a.toLowerCase() + '.webp">' : '';
+let minuterie;
+function toast(t, bouton, action) {
+  const z = $('#toast'); z.textContent = ''; const s = document.createElement('span'); s.textContent = t; z.append(s);
+  if (bouton) { const b = document.createElement('button'); b.textContent = bouton; b.onclick = () => { z.hidden = true; action(); }; z.append(b); }
+  z.hidden = false; clearTimeout(minuterie); minuterie = setTimeout(() => { z.hidden = true; }, bouton ? 7000 : 3500);
+}
+function dessiner() { arreterHorloge(); ({ accueil, client, qui, seance, chrono, observer, bilan })[S.vue](); }
+function aller(v) { S.vue = v; sauver(); dessiner(); window.scrollTo(0, 0); }
+
+function accueil() {
+  if (!CLE) {
+    pied.innerHTML = ''; app.innerHTML = '<h2>Première ouverture</h2><p>Colle la clé de l\'application, la même que pour le Journal. Elle reste sur cet appareil.</p><p><input id="cle" autocomplete="off" aria-label="Clé de l\'application"></p><p><button class="principal" id="okcle">Ouvrir</button></p>';
+    $('#okcle').onclick = () => { const v = $('#cle').value.trim(); if (!v) return; try { localStorage.setItem('cle-quetes', v); } catch (e) { /* mémoire bloquée */ } location.reload(); };
+    return;
+  }
+  if (!D) { pied.innerHTML = ''; app.innerHTML = '<h2>' + (etatReseau ? 'Le Carnet ne s\'ouvre pas' : 'J\'ouvre ton Carnet…') + '</h2>' + (etatReseau ? '<p>' + h(etatReseau) + '. La première ouverture demande du réseau.</p><p><button id="re">Réessayer</button></p>' : ''); if (etatReseau) $('#re').onclick = () => { etatReseau = ''; dessiner(); rafraichir(); }; return; }
+  const reste = coursRestants(), jours = {}; reste.forEach(c => { (jours[c.date] = jours[c.date] || []).push(c); });
+  const finis = D.cours.filter(c => c.date === auj()).length - (jours[auj()] || []).length;
+  const nomC = id => (D.clients.find(c => c.id === id) || { nom: id }).nom;
+  const bouton = (c, id) => '<button data-cl="' + h(id) + '">' + c + '</button>';
+  const dansSeance = S.nageurs.length && (contenu() || S.vueSeance);
+  app.innerHTML = (DEMO ? '<p class="note">Version d\'essai : clients inventés, rien n\'est envoyé dans ton Carnet.</p>' : '')
+    + (etatReseau && !file.length ? '<p class="note">Données gardées sur l\'appareil (' + h(etatReseau) + ').</p>' : '')
+    + (file.length ? '<p class="avis">' + file.length + (file.length > 1 ? ' séances attendent d\'être rangées' : ' séance attend d\'être rangée') + ' dans le Carnet' + (etatReseau ? ' (' + h(etatReseau) + ')' : '') + '. <button id="renvoi" style="color:var(--encre)">Réessayer</button></p>' : '')
+    + (dansSeance ? '<div class="carte"><h3>Séance ouverte</h3><p>' + S.nageurs.map(n => h(n.nom)).join(', ') + ', le ' + jourFr(S.date) + (S.range && !S.change ? ', déjà rangée' : '') + '</p><button class="principal" id="suite">Reprendre</button></div>' : '')
+    + '<h2>Cours d\'aujourd\'hui</h2>' + ((jours[auj()] || []).length ? '<div class="clients">' + jours[auj()].map(c => bouton('<span class="h">' + h(c.heure) + '</span><span>' + h(nomC(c.id)) + '</span><small>' + h(c.lieu) + '</small>', c.id)).join('') + '</div>' : '<p>' + (finis ? 'Tous les cours du jour sont faits.' : 'Pas de cours particulier aujourd\'hui.') + '</p>')
+    + (finis && (jours[auj()] || []).length ? '<p class="note">' + (finis > 1 ? finis + ' cours déjà faits, retirés de la liste.' : '1 cours déjà fait, retiré de la liste.') + '</p>' : '')
+    + (Object.keys(jours).some(d => d > auj()) ? '<details><summary>Les 7 prochains jours</summary>' + Object.keys(jours).filter(d => d > auj()).sort().map(d => '<p><b>' + jourFr(d) + '</b></p><div class="clients">' + jours[d].map(c => bouton('<span class="h">' + h(c.heure) + '</span><span>' + h(nomC(c.id)) + '</span><small>' + h(c.lieu) + '</small>', c.id)).join('') + '</div>').join('') + '</details>' : '')
+    + '<h2>Tous tes clients</h2><p><input id="cherche" type="search" placeholder="Chercher un client ou un nageur" aria-label="Chercher un client ou un nageur" autocomplete="off"></p><div class="clients" id="tous"></div>';
+  pied.innerHTML = '';
+  const lister = () => {
+    const q = plat($('#cherche').value), l = D.clients.map(c => ({ c, n: D.nageurs.filter(x => x.id === c.id).map(x => x.nom) })).filter(x => plat(x.c.nom + ' ' + x.n.join(' ')).includes(q))
+      .sort((a, b) => (b.c.dernier || '').localeCompare(a.c.dernier || '') || a.c.nom.localeCompare(b.c.nom, 'fr'));
+    $('#tous').innerHTML = l.map(x => bouton('<span>' + h(x.c.nom) + '</span><small>' + h(x.n.filter(y => plat(y) !== plat(x.c.nom)).join(', ')) + '</small><small>' + (x.c.dernier ? jourFr(x.c.dernier) : '') + '</small>', x.c.id)).join('') || '<p>Personne à ce nom.</p>';
+    app.querySelectorAll('[data-cl]').forEach(b => b.onclick = () => { S.client = b.dataset.cl; aller('client'); });
+  };
+  $('#cherche').oninput = lister; lister();
+  if ($('#renvoi')) $('#renvoi').onclick = viderFile;
+  if ($('#suite')) $('#suite').onclick = () => aller('seance');
+}
+const plat = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const jourFr = d => { const m = String(d).split('-'); return m.length === 3 ? new Date(+m[0], m[1] - 1, +m[2]).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', year: m[0] === auj().slice(0, 4) ? undefined : 'numeric' }) : ''; };
+const euros = x => Number(x || 0).toLocaleString('fr-FR', { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 }) + '\u00a0€';
+/** Cours à venir, dans l'ordre : un cours disparaît dès que son heure de fin est passée. */
+function coursRestants() {
+  const d = new Date(), mn = d.getHours() * 60 + d.getMinutes(), min = t => { const m = String(t).split(':'); return m.length === 2 ? m[0] * 60 + +m[1] : -1; };
+  return D.cours.filter(c => { if (c.date !== auj()) return c.date > auj(); const f = min(c.fin) >= 0 ? min(c.fin) : min(c.heure) >= 0 ? min(c.heure) + 60 : 1440; return !c.fait && f > mn; });
+}
+
+// ----- Fiche d'un client -----
+// Les fiches des cours du jour sont chargées d'avance, pour marcher sans réseau au bord du bassin.
+let fiches = lireM(P + 'fiches', {}), frais = {};      // frais[id] : true = lue aujourd'hui, texte = erreur
+function ouvrirFiche(id) {
+  if (frais[id] === true) return Promise.resolve();
+  return appeler('appDiagClient', [id]).then(x => { fiches[id] = x; frais[id] = true; const l = Object.keys(fiches); if (l.length > 20) delete fiches[l[0]]; if (!DEMO) garder(P + 'fiches', fiches); }, e => { frais[id] = e.message; });
+}
+function client() {
+  const id = S.client, c = D.clients.find(x => x.id === id); if (!c) { aller('accueil'); return; }
+  const f = fiches[id], ns = D.nageurs.filter(n => n.id === id);
+  if (!frais[id]) { frais[id] = 'Lecture en cours'; ouvrirFiche(id).then(() => { if (S.vue === 'client' && S.client === id) { const y = window.scrollY; dessiner(); window.scrollTo(0, y); } }); }
+  const souci = frais[id] !== true && frais[id] !== 'Lecture en cours' ? frais[id] : '';
+  const pl = l => l.map(x => '<li>' + h(x) + '</li>').join('');
+  app.innerHTML = '<h2>' + h(c.nom) + '</h2>' + (ns.length ? '<div class="rang nageurs">' + ns.map(n => '<span class="rang" style="align-items:center">' + image(n.niveau) + '<b>' + h(n.nom) + '</b></span>').join('') + '</div>' : '')
+    + (souci ? '<p class="avis">' + (f ? 'Suivi gardé sur l\'appareil, peut-être pas à jour' : 'Suivi indisponible') + ' (' + h(souci) + '). <button id="re" style="color:var(--encre)">Réessayer</button></p>' : '')
+    + (!f ? (souci ? '' : '<p>J\'ouvre le suivi…</p>') : (f.objectif ? '<p>Objectif : ' + h(f.objectif) + '</p>' : '')
+      + '<div class="deux"><div class="carte"><p class="note">Règlements</p><p class="solde">' + (f.reste > 0 ? 'Reste ' + euros(f.reste) : 'À jour') + '</p><p class="note">' + euros(f.regle) + ' réglés' + (f.avance > 0 ? ', ' + euros(f.avance) + ' d\'avance' : '') + '</p></div>'
+      + '<div class="carte"><p class="note">Prochain cours</p>' + (f.avenir.length ? '<p class="solde" style="font-size:20px">' + jourFr(f.avenir[0].date) + '</p><p class="note">' + h(f.avenir[0].heure + ', ' + f.avenir[0].lieu) + '</p>' : '<p class="solde" style="font-size:20px">Rien de prévu</p>') + '</div></div>'
+      + (f.avenir.length > 1 ? '<details><summary>Tous les cours à venir (' + f.avenir.length + ')</summary><ul class="liste">' + pl(f.avenir.map(a => jourFr(a.date) + ' à ' + a.heure + ', ' + a.lieu)) + '</ul></details>' : '')
+      + (f.versements.length ? '<details><summary>Derniers règlements reçus</summary><ul class="liste">' + pl(f.versements.map(v => jourFr(v.date) + ' : ' + euros(v.montant) + ', ' + v.mode)) + '</ul></details>' : '')
+      + '<h2>Historique (' + f.nb + ' cours faits)</h2>' + (f.seances.length ? f.seances.map((s, i) => histoire(s, f.jours[s.date] && f.seances.findIndex(y => y.date === s.date) === i ? f.jours[s.date] : null, ns.length > 1)).join('') : '<p>Pas encore de séance.</p>'));
+  pied.innerHTML = '<div class="pied"><div class="large"><button id="acc">Accueil</button><button class="principal" id="go">Commencer la séance</button></div></div>';
+  $('#acc').onclick = () => aller('accueil'); if ($('#re')) $('#re').onclick = () => { delete frais[id]; dessiner(); };
+  $('#go').onclick = () => commencer(id);
+}
+function histoire(s, j, plusieurs) {
+  const q = n => plusieurs && n ? h(n) + ' : ' : '';
+  const ex = {}; (j ? j.exercices : []).forEach(x => { const k = x.ordre + x.texte; (ex[k] = ex[k] || { x, t: [] }).t.push(x); });
+  return '<div class="carte"><div class="rang" style="justify-content:space-between;align-items:center"><b>' + jourFr(s.date) + (s.heure ? ', ' + h(s.heure) : '') + '</b>' + (s.due ? '<span class="etiq ' + (s.reglee ? 'r2' : 'r1') + '">' + (s.reglee ? 'Réglé' : 'À régler') + '</span>' : '<span class="etiq gris">' + h(s.statut) + '</span>') + '</div>'
+    + '<p class="note">' + h([s.lieu, s.due ? s.statut + ', ' + euros(s.montant) : ''].filter(Boolean).join(' · ')) + '</p>'
+    + (j ? '<details><summary>Contenu de la séance</summary>'
+      + (Object.keys(ex).length ? '<ul class="liste">' + Object.values(ex).map(e => '<li><b>' + h(e.x.texte) + '</b>' + (e.x.remarque ? ' (' + h(e.x.remarque) + ')' : '') + e.t.filter(t => t.temps).map(t => '<br>' + q(t.nageur) + h(t.temps) + '<br><span class="note">' + h([t.tranches, t.virages && 'virages ' + t.virages, t.coulees && 'coulées en m, ' + t.coulees].filter(Boolean).join(' ; ')) + '</span>').join('') + '</li>').join('') + '</ul>' : '')
+      + (j.etapes.length ? '<ul class="liste">' + j.etapes.map(e => '<li>' + q(e.nageur) + h(e.titre + (e.sens ? ' (' + e.sens.toLowerCase() + ')' : '')) + ' : ' + h(e.resultat.toLowerCase()) + (e.defaut ? '<br><span class="note">Défaut vu : ' + h(e.defaut) + '</span>' : '') + '</li>').join('') + '</ul>' : '') + '</details>' : '<p class="note">Pas de contenu noté.</p>') + '</div>';
+}
+/** Nouvelle séance pour ce client. La séance ouverte est d'abord rangée toute seule : rien ne se perd. */
+function commencer(id) {
+  if (S.nageurs.some(n => n.id === id) && S.date === auj() && contenu()) { aller('seance'); return; }
+  if (contenu() && (S.change || !S.range)) { mettreEnFile(); toast('La séance précédente a été gardée.'); }
+  S = neuve(); S.client = id; S.vueSeance = true;
+  const ns = D.nageurs.filter(n => n.id === id); ns.slice(0, 3).forEach(n => S.nageurs.push({ id: n.id, nom: n.nom, public: n.public, niveau: n.niveau }));
+  if (ns.some(n => Object.keys(n.notes || {}).length)) S.type = 'Suivi';
+  if (ns.length && ns.length <= 3) { S.frise = depart(); aller('seance'); } else aller('qui');
+}
+const NAV = [['seance', 'Séance'], ['observer', 'Diagnostic'], ['bilan', 'Bilan']];
+function menu() {
+  pied.innerHTML = '<div class="pied"><div class="large menu"><button data-v="accueil">Accueil</button>' + NAV.map(v => '<button data-v="' + v[0] + '" class="' + (S.vue === v[0] ? 'choisi' : '') + '"' + (S.vue === v[0] ? ' aria-current="page"' : '') + '>' + v[1] + '</button>').join('') + '</div></div>';
+  pied.querySelectorAll('[data-v]').forEach(b => b.onclick = () => aller(b.dataset.v));
+}
+
+// ----- Séance : exercices -----
+const DISTANCES = [25, 50, 75, 100, 150, 200, 300, 400], NAGES = ['crawl', 'dos', 'brasse', 'papillon', '4 nages'], FORMES = ['', 'jambes', 'bras seuls', 'un bras', 'éducatif', 'coulées'];
+let brouillon = { d: 50, nage: 'crawl', forme: '' };
+function seance() {
+  if (!S.nageurs.length) { aller('qui'); return; }
+  S.vueSeance = true;
+  const conseil = []; S.nageurs.forEach(n => { const p = priorite(cleN(n)); if (p) p.e.ateliers.slice(0, 3).forEach(a => { if (!conseil.some(x => x.nom === a.nom) && !S.exos.some(x => x.texte === a.nom)) conseil.push(a); }); });
+  const choix = (id, l, v, nom) => '<label class="note">' + nom + '<select id="' + id + '">' + l.map(x => '<option value="' + x + '"' + (String(x) === String(v) ? ' selected' : '') + '>' + (x === '' ? 'complète' : x + (id === 'xd' ? ' m' : '')) + '</option>').join('') + '</select></label>';
+  app.innerHTML = '<h2>' + S.nageurs.map(n => h(n.nom)).join(', ') + '</h2><div class="rang" style="align-items:center"><span class="note">' + h(S.type === 'Diagnostic' ? 'Premier diagnostic' : S.type) + ', ' + jourFr(S.date) + '</span><button id="modif">Modifier</button></div>'
+    + '<h2>Exercices</h2>' + (S.exos.length ? S.exos.map((x, i) => '<section class="carte"><div class="exo"><div><b>' + (i + 1) + '. ' + h(x.texte) + '</b></div><button data-x="' + x.id + '" class="principal">Chrono</button></div>' + mesures(x)
+        + '<details data-ex="' + x.id + '"><summary>Remarque, ordre, retirer</summary><p><input data-rq="' + x.id + '" maxlength="300" placeholder="Remarque pour toi" aria-label="Remarque" value="' + h(x.remarque || '') + '"></p><div class="rang"><button data-haut="' + i + '"' + (i ? '' : ' disabled') + '>Monter</button><button data-ret="' + i + '">Retirer</button></div></details></section>').join('') : '<p>Ajoute ce que tu fais, au fur et à mesure.</p>')
+    + '<section class="carte"><h3>Ajouter un exercice</h3><div class="deux" style="margin:10px 0">' + choix('xd', DISTANCES, brouillon.d, 'Distance') + choix('xn', NAGES, brouillon.nage, 'Nage') + '</div>' + choix('xf', FORMES, brouillon.forme, 'Forme')
+      + '<p><button class="principal" id="xok">Ajouter</button></p><p><input id="xt" maxlength="150" placeholder="Ou écris ton exercice" aria-label="Exercice libre" autocomplete="off"></p><p><button id="xl">Ajouter ce texte</button></p>'
+      + (conseil.length ? '<p class="note">Pour leur priorité, dans ta bibliothèque</p><div class="rang">' + conseil.slice(0, 6).map(a => '<button data-at="' + h(a.nom) + '">' + h(a.nom) + '</button>').join('') + '</div>' : '') + '</section>';
+  menu();
+  const re = () => { const y = window.scrollY; sauver(true); dessiner(); window.scrollTo(0, y); };
+  const ajouter = o => { S.exos.push(Object.assign({ id: 'e' + Date.now().toString(36) }, o)); re(); };
+  $('#modif').onclick = () => aller('qui');
+  [['xd', 'd'], ['xn', 'nage'], ['xf', 'forme']].forEach(p => { $('#' + p[0]).onchange = e => { brouillon[p[1]] = p[1] === 'd' ? +e.target.value : e.target.value; }; });
+  $('#xok').onclick = () => ajouter({ d: brouillon.d, nage: brouillon.nage, texte: brouillon.d + ' m ' + brouillon.nage + (brouillon.forme ? ', ' + brouillon.forme : '') });
+  $('#xl').onclick = () => { const t = $('#xt').value.trim(); if (!t) { toast('Écris d\'abord l\'exercice.'); return; } ajouter({ d: 0, nage: '', texte: t }); };
+  app.querySelectorAll('[data-at]').forEach(b => b.onclick = () => ajouter({ d: 0, nage: '', texte: b.dataset.at }));
+  app.querySelectorAll('[data-x]').forEach(b => b.onclick = () => ouvrirChrono(b.dataset.x));
+  app.querySelectorAll('[data-rq]').forEach(i => i.oninput = () => { S.exos.find(x => x.id === i.dataset.rq).remarque = i.value; sauver(true); });
+  app.querySelectorAll('[data-haut]').forEach(b => b.onclick = () => { const i = +b.dataset.haut; S.exos.splice(i - 1, 0, S.exos.splice(i, 1)[0]); re(); });
+  app.querySelectorAll('[data-ret]').forEach(b => b.onclick = () => { const i = +b.dataset.ret, x = S.exos.splice(i, 1)[0], sid = S.sid; re(); toast('Exercice retiré.', 'Remettre', () => { if (S.sid !== sid) return; S.exos.splice(i, 0, x); re(); }); });
+  brancherMesures(re);
+}
+const temps = ms => { const d = Math.round(ms / 100), m = Math.floor(d / 600), s = d - m * 600; return m + ':' + String(Math.floor(s / 10)).padStart(2, '0') + ',' + s % 10; };
+const cleRec = (x, d) => d + '|' + (x.nage || '') + '|' + x.texte;
+function record(n, x, d) { const f = D.nageurs.find(y => cleN(y) === cleN(n)); return ((f || {}).records || {})[cleRec(x, d)] || 0; }
+function mesures(x) {
+  return S.nageurs.map(n => ((S.mesures[x.id] || {})[cleN(n)] || []).map((c, i) => {
+    const rec = record(n, x, c.d), t = c.splits.filter(p => p.m);
+    return '<div class="virage"><div class="exo"><div><b>' + h(n.nom) + '</b> ' + temps(c.ms) + ' sur ' + c.d + ' m' + (rec ? '<br><span class="note">' + (c.ms < rec ? 'Record battu, avant ' : 'Record ') + temps(rec) + '</span>' : '') + '</div><button data-ann="' + x.id + '#' + i + '" data-k="' + h(cleN(n)) + '">Annuler</button></div>'
+      + '<details><summary>Détail</summary><table><tr><th>Mètres</th><th>Tranche</th><th>Virage</th><th>Coulée</th></tr>' + c.splits.map(p => '<tr><td>' + (p.m || 'Départ') + '</td><td>' + (p.m ? temps(p.ms - ((t[t.indexOf(p) - 1] || {}).ms || 0)) : '') + '</td><td>' + (p.virage || '') + '</td><td>' + (p.coulee ? String(p.coulee).replace('.', ',') + ' m' : '') + '</td></tr>').join('') + '</table></details></div>';
+  }).join('')).join('');
+}
+function brancherMesures(re) {
+  app.querySelectorAll('[data-ann]').forEach(b => b.onclick = () => { const p = b.dataset.ann.split('#'), l = S.mesures[p[0]][b.dataset.k], x = l.splice(+p[1], 1)[0], sid = S.sid; re(); toast('Chrono annulé.', 'Remettre', () => { if (S.sid !== sid) return; l.splice(+p[1], 0, x); re(); }); });
+}
+
+// ----- Chrono : une tuile par nageur ; chaque touche = un mur. L'heure de départ est gardée : le chrono survit à un écran éteint. -----
+let boucle = 0, veille = null;
+function arreterHorloge() { cancelAnimationFrame(boucle); boucle = 0; }
+function ouvrirChrono(idx) {
+  if (S.ch && S.ch.exo !== idx && Object.values(S.ch.par).some(p => p.t0)) { toast('Un chrono est déjà ouvert sur un autre exercice.', 'Y aller', () => aller('chrono')); return; }
+  if (!S.ch || S.ch.exo !== idx) { const x = S.exos.find(y => y.id === idx); S.ch = { exo: idx, d: x.d || 50, par: {} }; S.nageurs.forEach(n => { S.ch.par[cleN(n)] = vierge(); }); }
+  aller('chrono');
+}
+const vierge = () => ({ t0: 0, touches: [], depart: 0 });
+const nbMurs = () => Math.max(1, Math.ceil(S.ch.d / S.bassin));
+const metres = i => Math.min((i + 1) * S.bassin, S.ch.d);
+const fini = p => p.touches.length >= nbMurs();
+function chrono() {
+  const C = S.ch, x = C && S.exos.find(y => y.id === C.exo); if (!x) { S.ch = null; aller('seance'); return; }
+  S.nageurs.forEach(n => { C.par[cleN(n)] = C.par[cleN(n)] || vierge(); });
+  const parti = S.nageurs.some(n => C.par[cleN(n)].t0), l = [...new Set(DISTANCES.concat(C.d))].sort((a, b) => a - b);
+  app.innerHTML = '<h2>' + h(x.texte) + '</h2>' + (parti ? '<p class="note">' + C.d + ' m, bassin de ' + S.bassin + ' m. Touche le nageur à chaque mur.</p>'
+      : '<div class="deux"><label class="note">Distance<select id="cd">' + l.map(d => '<option value="' + d + '"' + (d === C.d ? ' selected' : '') + '>' + d + ' m</option>').join('') + '</select></label><label class="note">Bassin<select id="cb">' + [25, 50].map(d => '<option value="' + d + '"' + (d === S.bassin ? ' selected' : '') + '>' + d + ' m</option>').join('') + '</select></label></div>'
+      + (S.nageurs.length > 1 ? '<p><button class="principal" id="tous" style="width:100%;min-height:72px;font-size:21px">Départ ensemble</button></p><p class="note">Ou touche chaque nageur à son départ.</p>' : ''))
+    + S.nageurs.map((n, i) => '<section class="carte" data-i="' + i + '"></section>').join('');
+  pied.innerHTML = '<div class="pied"><div class="large"><button id="raz">Annuler le chrono</button><button class="principal" id="ok">Garder les temps</button></div></div>';
+  S.nageurs.forEach((n, i) => tuile(i));
+  if ($('#cd')) { $('#cd').onchange = e => { C.d = +e.target.value; sauver(); }; $('#cb').onchange = e => { S.bassin = +e.target.value; sauver(); }; }
+  if ($('#tous')) $('#tous').onclick = () => { const t = Date.now(); S.nageurs.forEach(n => { C.par[cleN(n)].t0 = t; }); sauver(); veiller(); dessiner(); };
+  $('#raz').onclick = () => { const av = S.ch, sid = S.sid, vide = !parti; S.ch = null; sauver(); aller('seance'); if (!vide) toast('Chrono annulé.', 'Remettre', () => { if (S.sid !== sid || S.ch) return; S.ch = av; aller('chrono'); }); };
+  $('#ok').onclick = garderTemps;
+  const tic = () => { const t = Date.now(); app.querySelectorAll('[data-t]').forEach(z => { z.textContent = temps(t - z.dataset.t); }); boucle = requestAnimationFrame(tic); };
+  arreterHorloge(); tic();
+}
+function tuile(i) {
+  const n = S.nageurs[i], p = S.ch.par[cleN(n)], z = app.querySelector('section[data-i="' + i + '"]'), der = p.touches[p.touches.length - 1], f = fini(p);
+  const ligne = (t, o, virage, k) => '<div class="virage"><b>' + t + '</b>' + (virage ? '<div class="rang" style="margin:6px 0">' + ['Culbute', 'Main'].map(v => '<button data-vi="' + k + '" data-ty="' + v + '" aria-pressed="' + (o.virage === v) + '" class="' + (o.virage === v ? 'choisi' : '') + '">' + (v === 'Main' ? 'Virage main' : v) + '</button>').join('') + '</div>' : '')
+    + '<div class="rang" style="align-items:center;margin-top:6px"><span class="note">Coulée</span><div class="pas"><button data-co="' + k + '" data-s="-0.5" aria-label="Coulée, moins 0,5 m">−</button><span>' + (o.coulee ? String(o.coulee).replace('.', ',') + ' m' : 'non notée') + '</span><button data-co="' + k + '" data-s="0.5" aria-label="Coulée, plus 0,5 m">+</button></div></div></div>';
+  // Dernier virage en premier : c'est celui qu'on vient de voir
+  const v = p.touches.map((o, k) => k < nbMurs() - 1 ? ligne(metres(k) + ' m : ' + temps(o.ms), o, true, k) : '').reverse();
+  z.innerHTML = '<button class="tuile' + (f ? ' fini' : '') + '" ' + (f ? 'disabled style="opacity:1"' : '') + '><b>' + h(n.nom) + '</b>' + (!p.t0 ? '<span class="t">Départ</span>' : f ? '<span class="t">' + temps(der.ms) + '</span><span>Arrivé</span>'
+      : '<span class="t" data-t="' + p.t0 + '"></span><span>' + (p.touches.length === nbMurs() - 1 ? 'Touche à l\'arrivée' : 'Touche au mur des ' + metres(p.touches.length) + ' m') + (der ? ', dernier ' + temps(der.ms) : '') + '</span>') + '</button>'
+    + (p.t0 ? '<div class="rang" style="margin-top:8px"><button data-un>' + (der ? 'Annuler la dernière touche' : 'Annuler le départ') + '</button>' + (der ? '<button data-zero>Recommencer ' + h(n.nom) + '</button>' : '') + '</div>'
+      + (v[0] || '') + (v.length > 1 && v.slice(1).join('') ? (v[0] ? '<details' + (p.ouvert ? ' open' : '') + '><summary>Virages d\'avant</summary>' + v.slice(1).join('') + '</details>' : v.slice(1).join('')) : '') + ligne('Départ', { coulee: p.depart }, false, -1) : '');
+  const re = () => { sauver(); tuile(i); };
+  z.querySelector('.tuile').onclick = () => { const t = Date.now(); if (!p.t0) { p.t0 = t; veiller(); sauver(); dessiner(); return; } if (der && t - p.t0 - der.ms < 1500) return; p.touches.push({ ms: t - p.t0 }); re(); };   // deux touches en moins de 1,5 s = un rebond du doigt
+  const un = z.querySelector('[data-un]'); if (un) un.onclick = () => { if (der) p.touches.pop(); else p.t0 = 0; sauver(); if (der) tuile(i); else dessiner(); };
+  const ze = z.querySelector('[data-zero]'); if (ze) ze.onclick = () => { const av = Object.assign({}, p), ch = S.ch; ch.par[cleN(n)] = vierge(); sauver(); dessiner(); toast('Chrono de ' + n.nom + ' annulé.', 'Remettre', () => { if (S.ch !== ch || S.vue !== 'chrono') return; ch.par[cleN(n)] = av; sauver(); dessiner(); }); };
+  const d = z.querySelector('details'); if (d) d.ontoggle = () => { p.ouvert = d.open; };
+  z.querySelectorAll('[data-vi]').forEach(b => b.onclick = () => { const o = p.touches[b.dataset.vi]; o.virage = o.virage === b.dataset.ty ? '' : b.dataset.ty; re(); });
+  // Premier appui : 5 m, une valeur courante, puis on ajuste de 0,5 en 0,5
+  z.querySelectorAll('[data-co]').forEach(b => b.onclick = () => { const k = +b.dataset.co, a = k < 0 ? p.depart : p.touches[k].coulee, c = a ? Math.max(0, Math.min(25, a + +b.dataset.s)) : 5; if (k < 0) p.depart = c; else p.touches[k].coulee = c; re(); });
+}
+function garderTemps() {
+  const C = S.ch, ok = S.nageurs.filter(n => C.par[cleN(n)].touches.length), encours = S.nageurs.filter(n => { const p = C.par[cleN(n)]; return p.t0 && !fini(p); });
+  if (!ok.length) { toast('Aucun temps à garder pour le moment.'); return; }
+  const faire = () => {
+    ok.forEach(n => {
+      const p = C.par[cleN(n)], l = p.touches, M = S.mesures[C.exo] = S.mesures[C.exo] || {};
+      const sp = l.map((o, i) => ({ m: metres(i), ms: o.ms, virage: i < nbMurs() - 1 ? o.virage || '' : '', coulee: i < nbMurs() - 1 ? o.coulee || 0 : 0 }));
+      if (p.depart) sp.unshift({ m: 0, ms: 0, virage: '', coulee: p.depart });
+      (M[cleN(n)] = M[cleN(n)] || []).push({ d: metres(l.length - 1), ms: l[l.length - 1].ms, splits: sp });
+    });
+    S.ch = null; sauver(true); if (veille) { veille.release().catch(() => {}); veille = null; } aller('seance'); toast('Temps gardés.');
+  };
+  if (encours.length) toast(encours.map(n => n.nom).join(', ') + ' : pas encore à l\'arrivée.', 'Garder quand même', () => { if (S.ch === C) faire(); }); else faire();
+}
+function veiller() { try { navigator.wakeLock.request('screen').then(v => { veille = v; }, () => {}); } catch (e) { /* écran allumé non disponible */ } }
+
+// ----- Qui est dans l'eau -----
+function qui() {
+  const pris = S.nageurs.map(cleN), duJour = coursRestants().map(c => c.id);
+  const tous = D.nageurs.concat(S.nageurs.filter(n => !D.nageurs.some(x => cleN(x) === cleN(n))));
+  const tri = tous.slice().sort((a, b) => (duJour.includes(b.id) - duJour.includes(a.id)) || a.nom.localeCompare(b.nom, 'fr'));
+  const bouton = n => '<button data-n="' + h(cleN(n)) + '" aria-pressed="' + pris.includes(cleN(n)) + '" class="' + (pris.includes(cleN(n)) ? 'choisi' : '') + '">' + image(n.niveau) + '<span>' + h(n.nom) + '</span></button>';
+  const A = tri.filter(n => duJour.includes(n.id)), B = tri.filter(n => !duJour.includes(n.id));
+  app.innerHTML = '<h2>Qui est dans l\'eau ?</h2>' + (A.length ? '<p class="note">Cours du jour</p><div class="rang nageurs">' + A.map(bouton).join('') + '</div>' : '')
+    + (B.length ? (A.length ? '<p class="note">Tes autres nageurs</p>' : '') + '<div class="rang nageurs">' + B.map(bouton).join('') + '</div>' : '')
+    + '<details id="ajout"><summary>Ajouter un nageur</summary><p><input id="prenom" placeholder="Prénom" autocomplete="off" aria-label="Prénom"></p><p><select id="client" aria-label="Client"><option value="">Rattaché à quel client ?</option>' + D.clients.map(c => '<option value="' + h(c.id) + '">' + h(c.nom) + '</option>').join('') + '</select></p><div class="rang"><button data-p="Enfant">Enfant : ajouter</button><button data-p="Adulte">Adulte : ajouter</button></div></details>'
+    + '<h2>Quel type de séance ?</h2><div class="rang">' + [['Diagnostic', 'Premier diagnostic'], ['Suivi', 'Séance de suivi'], ['Bilan', 'Bilan']].map(t => '<button data-t="' + t[0] + '" class="' + (S.type === t[0] ? 'choisi' : '') + '" aria-pressed="' + (S.type === t[0]) + '">' + t[1] + '</button>').join('') + '</div>'
+    + '<p style="margin-top:16px"><label>Date du cours <input type="date" id="date" max="' + auj() + '" value="' + S.date + '"></label></p>';
+  pied.innerHTML = '<div class="pied"><div class="large"><button id="acc">Accueil</button><button class="principal" id="go"' + (S.nageurs.length ? '' : ' disabled') + '>' + (S.nageurs.length ? 'Aller à la séance' : 'Choisis 1 à 3 nageurs') + '</button></div></div>';
+  app.querySelectorAll('[data-n]').forEach(b => b.onclick = () => basculer(tous.find(n => cleN(n) === b.dataset.n)));
+  app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { S.type = b.dataset.t; sauver(); dessiner(); });
+  app.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+    const nom = $('#prenom').value.trim(), id = $('#client').value; if (!nom || !id) { toast('Il manque le prénom ou le client.'); return; }
+    const n = { id, nom, public: b.dataset.p, niveau: '', notes: {} }; if (tous.some(x => cleN(x) === cleN(n))) { toast(nom + ' est déjà dans la liste.'); return; } basculer(n);
+  });
+  $('#date').onchange = e => { if (e.target.value && e.target.value <= auj()) { S.date = e.target.value; sauver(); } else e.target.value = S.date; };
+  $('#go').onclick = () => { if (!S.frise) S.frise = depart(); aller('seance'); };
+  $('#acc').onclick = () => aller('accueil');
+}
+function basculer(n) {
+  const k = cleN(n), i = S.nageurs.findIndex(x => cleN(x) === k);
+  if (i >= 0) { if (Object.keys(S.rep[k] || {}).length || Object.values(S.mesures).some(m => (m[k] || []).length)) { toast(n.nom + ' a déjà des notes dans cette séance.', 'Retirer', () => { S.nageurs.splice(i, 1); delete S.rep[k]; Object.values(S.mesures).forEach(m => { delete m[k]; }); sauver(true); dessiner(); }); return; } S.nageurs.splice(i, 1); }
+  else if (S.nageurs.length >= 3) { toast('3 nageurs au plus.'); return; }
+  else S.nageurs.push({ id: n.id, nom: n.nom, public: n.public, niveau: n.niveau });
+  sauver(); dessiner();
+}
+/** Première frise ouverte : celle déjà notée pour le premier nageur, sinon crawl si son niveau est au-dessus de grenouille. */
+function depart() {
+  const n = S.nageurs[0], cs = Object.keys(passe(cleN(n))), f = D.frises.slice().reverse().find(x => cs.some(c => c.indexOf(x.nom.toLowerCase() + '|') === 0));
+  if (f) return f.nom; return NIVEAUX.indexOf(n.niveau) > 0 && frise('Crawl adulte') ? 'Crawl adulte' : D.frises[0].nom;
+}
+
+function observer() {
+  const f = frise(S.frise) || D.frises[0]; let phase = '';
+  app.innerHTML = '<div class="bandeau"><div class="onglets" role="tablist">' + D.frises.map(x => '<button role="tab" aria-selected="' + (x === f) + '" class="' + (x === f ? 'choisi' : '') + '" data-f="' + h(x.nom) + '">' + h(x.nom.replace(' adulte', '')) + '</button>').join('') + '</div></div>'
+    + '<p class="note">Note seulement ce que tu vois. Acquis veut dire réussi plusieurs fois de suite.</p>'
+    + f.etapes.map((e, i) => {
+      const t = e.phase && e.phase !== phase ? '<p class="phase">' + h(phase = e.phase) + '</p>' : '';
+      const aide = e.criteres.map(c => '<li>' + h(c) + '</li>').join('');
+      return t + '<section class="carte" data-i="' + i + '"><div class="tete"><span class="num">' + e.n + '</span><h3>' + h(e.titre) + '</h3></div><p>' + h(e.texte) + '</p>'
+        + (aide ? '<ul class="note" style="margin:4px 0;padding-left:20px">' + aide + '</ul>' : '') + '<div class="lignes">' + lignes(f, e) + '</div>'
+        + (e.ateliers.length ? '<details><summary>Comment le tester (' + e.ateliers.length + ')</summary>' + e.ateliers.map(atelier).join('') + '</details>' : '') + '</section>';
+    }).join('');
+  menu();
+  app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.frise = b.dataset.f; sauver(); dessiner(); window.scrollTo(0, 0); });
+  const actif = app.querySelector('.onglets .choisi'); if (actif) actif.parentNode.scrollLeft = actif.offsetLeft - 40;
+  app.querySelectorAll('section').forEach(s => brancher(s, f, f.etapes[+s.dataset.i]));
+}
+function atelier(a) { return '<div class="atelier"><b>' + h(a.nom) + '</b>' + (a.materiel ? ' <span class="note">' + h(a.materiel) + '</span>' : '') + '<br>' + h(a.consigne) + '<br><span class="note">Réussi si : ' + h(a.critere) + '</span></div>'; }
+function lignes(f, e) {
+  return S.nageurs.map(n => { const k = cleN(n), kd = k + '|' + cleE(f, e); return sensDe(e).map((s, i) => {
+    const c = cleE(f, e, s), r = dit(k, c), p = passe(k)[c];
+    return '<div class="qui"><b>' + h(n.nom) + (s ? '<small>' + (s === 'Dorsal' ? 'sur le dos' : 'sur le ventre') + '</small>' : '') + (p ? '<span class="avant">avant : ' + RES[p.fin[0]].toLowerCase() + '</span>' : '') + '</b><div class="trois" role="group" aria-label="' + h(n.nom + ', ' + e.titre + (s ? ', ' + s : '')) + '">'
+      + RES.map((t, x) => '<button data-k="' + h(k) + '" data-c="' + h(c) + '" data-r="' + x + '" aria-pressed="' + (r === x) + '" class="' + (r === x ? 'r' + x : '') + '">' + t + '</button>').join('') + '</div>'
+      + (i ? '<span></span>' : '<button class="stylo ' + (S.defaut[kd] ? 'plein' : '') + '" data-d="' + h(kd) + '" aria-label="Note sur ' + h(n.nom) + '">Note</button>') + '</div>'; }).join('')
+      + '<div data-champ="' + h(kd) + '" hidden style="padding-top:8px"><input data-v="' + h(kd) + '" value="' + h(S.defaut[kd] || '') + '" maxlength="300" placeholder="Défaut vu (pour toi, jamais montré au client)" aria-label="Défaut vu"></div>'; }).join('');
+}
+function brancher(sec, f, e) {
+  const z = sec.querySelector('.lignes');
+  z.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+    const k = b.dataset.k, c = b.dataset.c, r = +b.dataset.r, R = S.rep[k] = S.rep[k] || {};
+    R[c] = R[c] === r ? null : r;       // null = réponse retirée : effacée aussi dans le Carnet
+    if (R[c] === null && !file.length && !S.range) delete R[c];
+    sauver(true); z.innerHTML = lignes(f, e); brancher(sec, f, e);
+    if (r === 2 && R[c] === 2 && f.nom === 'Grand débutant') proposerAvant(k, f, e);
+  });
+  z.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const x = [...z.querySelectorAll('[data-champ]')].find(y => y.dataset.champ === b.dataset.d); x.hidden = !x.hidden; if (!x.hidden) x.firstChild.focus(); });
+  z.querySelectorAll('[data-v]').forEach(i => i.oninput = () => { S.defaut[i.dataset.v] = i.value; sauver(true); });
+}
+/** Les étapes du grand débutant se suivent : on propose de valider d'un coup celles d'avant, jamais automatiquement. */
+function proposerAvant(k, f, e) {
+  const l = []; f.etapes.filter(x => x.n < e.n).forEach(x => sensDe(x).forEach(s => { const c = cleE(f, x, s); if (resultat(k, c) === undefined) l.push(c); }));
+  if (!l.length) return;
+  toast('Les étapes d\'avant ne sont pas notées pour ' + nageur(k).nom + '.', 'Toutes acquises', () => { l.forEach(c => { S.rep[k][c] = 2; }); sauver(true); const y = window.scrollY; dessiner(); window.scrollTo(0, y); });
+}
+
+function bilan() {
+  const vus = S.nageurs.filter(n => Object.values(S.rep[cleN(n)] || {}).some(r => r !== null)), ids = [...new Set(S.nageurs.map(n => n.id))];
+  app.innerHTML = '<h2>' + (S.type === 'Bilan' ? 'Bilan' : S.type === 'Suivi' ? 'Suivi' : 'Diagnostic') + ' du ' + S.date.split('-').reverse().join('/') + '</h2>'
+    + (vus.length < S.nageurs.length ? '<p class="avis">Aucune étape notée aujourd\'hui pour ' + S.nageurs.filter(n => !vus.includes(n)).map(n => h(n.nom)).join(', ') + '.</p>' : '')
+    + S.nageurs.map(n => {
+      const k = cleN(n), nv = niveauDe(k), pr = niveauPropose(k), p = priorite(k), l = aTravailler(k), pg = progres(k);
+      return '<section class="carte"><div class="profil">' + (nv ? '<img alt="" src="animaux/' + nv.toLowerCase() + '.webp">' : '') + '<div><h3>' + h(n.nom) + '</h3><p>' + (nv ? h(nv) + (S.niveau[k] ? ', choisi par toi' : pr === nv && n.niveau !== nv ? ', niveau proposé' : '') : 'Pas encore de niveau') + '</p></div></div>'
+        + '<div class="niveaux">' + NIVEAUX.map(a => '<button data-nv="' + a + '" data-k="' + h(k) + '" aria-pressed="' + (a === nv) + '" class="' + (a === nv ? 'choisi' : '') + '">' + image(a) + a + '</button>').join('') + '</div>'
+        + D.frises.filter(f => f.etapes.some(e => etatEtape(k, f, e) !== undefined)).map(f => '<p style="margin-top:16px"><b>' + h(f.nom) + '</b> : ' + f.etapes.filter(e => etatEtape(k, f, e) === 2).length + ' étapes acquises sur ' + f.etapes.length + '</p><div class="frise">' + f.etapes.map(e => { const r = etatEtape(k, f, e); return '<i title="' + h(e.titre) + '" class="' + (r === undefined ? '' : 'r' + r) + '"></i>'; }).join('') + '</div>').join('')
+        + (pg.length ? '<p><b>Progrès depuis le départ</b></p><ul style="margin:4px 0;padding-left:22px">' + pg.map(x => '<li>' + h(x) + '</li>').join('') + '</ul>' : '')
+        + (p ? '<p style="margin-top:14px"><b>À travailler en premier</b></p><div class="rang">' + l.slice(0, 5).map(x => '<button data-tr="' + h(x.c) + '" data-k="' + h(k) + '" aria-pressed="' + (x.c === p.c) + '" class="' + (x.c === p.c ? 'choisi' : '') + '">' + h(x.e.titre) + '</button>').join('') + '</div><p>' + h(p.e.texte) + '</p>'
+          + (p.e.ateliers.length ? '<details open><summary>Ateliers de ta bibliothèque</summary>' + p.e.ateliers.slice(0, 3).map(atelier).join('') + '</details>' : '<p class="note">Pas encore d\'atelier pour cette étape dans ta bibliothèque.</p>') : '')
+        + '<p><button data-seul="' + h(k) + '" aria-pressed="' + !!S.seul[k] + '" class="' + (S.seul[k] ? 'choisi' : '') + '">' + (S.seul[k] ? 'Séance à faire seul : demandée' : 'Demander une séance à faire seul') + '</button></p></section>';
+    }).join('')
+    + (contenu() ? '<p><button class="principal" id="ranger" style="width:100%;min-height:60px">' + (S.range && !S.change ? 'Rangé. Ranger à nouveau' : 'Ranger dans le Carnet') + '</button></p><h2>Résumé pour l\'agenda</h2><p class="note">Colle-le dans la description du cours. Il deviendra un SMS à relire dans ton Journal.</p>' + ids.map((id, i) => '<p><textarea id="res' + i + '" aria-label="Résumé">' + h(resume(id)) + '</textarea></p><p><button data-copie="res' + i + '">Copier le résumé</button></p>').join('') : '');
+  menu();
+  const redessiner = () => { const y = window.scrollY; sauver(true); dessiner(); window.scrollTo(0, y); };
+  app.querySelectorAll('[data-nv]').forEach(b => b.onclick = () => { S.niveau[b.dataset.k] = b.dataset.nv; redessiner(); });
+  app.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { S.travail[b.dataset.k] = b.dataset.tr; redessiner(); });
+  app.querySelectorAll('[data-seul]').forEach(b => b.onclick = () => { S.seul[b.dataset.seul] = !S.seul[b.dataset.seul]; redessiner(); });
+  app.querySelectorAll('[data-copie]').forEach(b => b.onclick = () => {
+    const z = $('#' + b.dataset.copie), aLaMain = () => { z.focus(); z.select(); toast('Texte sélectionné : copie-le à la main.'); };
+    try { navigator.clipboard.writeText(z.value).then(() => toast('Résumé copié.'), aLaMain); } catch (e) { aLaMain(); }
+  });
+  if ($('#ranger')) $('#ranger').onclick = () => {
+    mettreEnFile(); toast(DEMO ? 'Version d\'essai : ici, tout serait rangé dans ton Carnet.' : 'Je range…');
+  };
+}
+
+// ===== 5. Départ =====
+window.addEventListener('online', viderFile);
+if (!S.sid || !S.exos || (S.date !== auj() && !contenu())) S = neuve();
+if (!D && S.vue !== 'accueil') S.vue = 'accueil';
+dessiner();
+if (!DEMO) { viderFile(); rafraichir(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); }
+})();

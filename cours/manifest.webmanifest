@@ -1,7 +1,7 @@
 {
- "name": "Diagnostic des nageurs",
- "short_name": "Diagnostic",
- "description": "Diagnostic au bord du bassin, 1 à 3 nageurs",
+ "name": "Cours particuliers",
+ "short_name": "Cours",
+ "description": "Clients, séance, chrono et diagnostic au bord du bassin",
  "id": "./",
  "start_url": "./",
  "scope": "./",

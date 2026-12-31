@@ -2,8 +2,8 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Diagnostic des nageurs</title>
-<meta name="claude:search" content="Outil de bord de bassin pour diagnostiquer 1 à 3 nageurs en cours particulier : on note chaque étape Pas encore, En cours ou Acquis, puis l'outil propose un niveau, une priorité, des ateliers et un résumé à copier. Style médiéval, parchemin et bleu profond.">
+<title>Cours particuliers</title>
+<meta name="claude:search" content="Appli de bord de bassin pour les cours particuliers de 1 à 3 nageurs : cours du jour, suivi des clients, exercices, chronomètre avec virages et coulées, diagnostic par étapes et résumé à copier. Style médiéval, parchemin et bleu profond.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14324a">
 <link rel="manifest" href="manifest.webmanifest">
@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icone-180.png">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <style>
-/* Diagnostic des nageurs (31/12/2026). Cahier des charges : journal-source › docs/cahiers-des-charges/15-diagnostic-nageurs.md */
+/* Cours particuliers (31/12/2026). Cahier des charges : journal-source › docs/cahiers-des-charges/15-diagnostic-nageurs.md */
 :root{color-scheme:light;--eau:#14324a;--eau2:#1f4c6d;--clair:#f7edd3;--fond:#e9dcbc;--carte:#fbf4e1;--encre:#2c2013;--doux:#6b5636;--filet:#b3976064;--or:#a87a12;
 --non:#a3341f;--mi:#9a6400;--oui:#2c6b38;--champ:#fffaf0}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--fond:#101c26;--carte:#1a2a37;--encre:#f3e8cd;--doux:#c3b28a;--filet:#c9ab6440;--or:#e0b95a;--non:#c2513a;--mi:#a87416;--oui:#3b8049;--champ:#0f1a23}}
@@ -70,13 +70,29 @@ details{margin-top:10px}summary{cursor:pointer;min-height:44px;display:flex;alig
 #toast[hidden]{display:none}#toast button{background:#fff;color:#0b1d2b;border:0;flex:none}
 @media(max-width:560px){.qui{grid-template-columns:minmax(0,1fr) 60px;gap:4px 8px}.qui b{grid-column:1;grid-row:1}.qui small,.qui .avant{display:inline;margin-left:8px}.qui .stylo{grid-column:2;grid-row:1}.qui>span{display:none}.trois{grid-column:1/-1}.trois button{white-space:nowrap}
 .niveaux{gap:4px}.niveaux button{font-size:11.5px;padding:6px 0;letter-spacing:-.02em}h1{font-size:21px}}
+.clients{display:grid;gap:8px}.clients button{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;text-align:left;width:100%}
+.clients .h{font:700 20px/1 Cinzel,Georgia,serif;color:var(--or)}.clients small{font:400 15px/1.2 system-ui,sans-serif;color:var(--doux)}
+.solde{font:700 22px/1.2 Cinzel,Georgia,serif;margin:0}.deux{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.etiq{font:600 14px/1.2 system-ui,sans-serif;padding:3px 8px;border-radius:6px;color:#fff;display:inline-block}
+.etiq.gris{background:transparent;color:var(--doux);border:1px solid var(--filet)}
+.liste{margin:6px 0;padding-left:20px}
+.exo{display:flex;gap:10px;align-items:center}.exo>div{flex:1}.exo button{flex:none}
+.horloge{font:700 clamp(54px,17vw,104px)/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;text-align:center;margin:8px 0}
+.tuile{background:var(--eau);color:var(--clair);border-color:var(--eau);width:100%;min-height:108px;display:grid;justify-items:center;align-content:center;gap:4px;border-radius:14px;touch-action:manipulation}
+.tuile b{font-size:21px}.tuile span{font-size:16px;font-weight:400}.tuile .t{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums}
+.tuile.fini{background:var(--oui);border-color:var(--oui)}
+.virage{border-top:1px solid var(--filet);padding:10px 0;margin-top:10px}.virage .rang{gap:6px}
+.pas{display:grid;grid-template-columns:52px 84px 52px;align-items:center;text-align:center;font:600 17px system-ui,sans-serif}.pas button{font-size:24px;padding:0}
+.pied .choisi{background:var(--clair);color:#14324a;border-color:var(--clair)}
+.pied .menu{display:flex;gap:6px}.pied .menu button{flex:1 1 auto;padding:8px 6px;font-size:15px;min-width:0}.pied button{padding:8px 4px}
+table{border-collapse:collapse;width:100%;font:400 15px system-ui,sans-serif;font-variant-numeric:tabular-nums}td,th{padding:6px 4px;border-bottom:1px solid var(--filet);text-align:left}
 </style>
 </head>
 <body>
-<header><div class="large"><h1><img src="icone-192.png" alt="">Diagnostic des nageurs</h1></div></header>
+<header><div class="large"><h1><img src="icone-192.png" alt="">Cours particuliers</h1></div></header>
 <main id="app"></main>
 <div id="pied"></div>
 <div id="toast" role="status" hidden></div>
-<script src="diagnostic.js"></script>
+<script src="cours.js"></script>
 </body>
 </html>
