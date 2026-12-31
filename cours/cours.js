@@ -25,7 +25,7 @@ let S = lireM(P + 'seance', null) || neuve();    // saisie en cours
 let file = lireM(P + 'file', []);                // saisies pas encore rangées dans le Carnet
 let etatReseau = '';
 function auj() { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
-function neuve() { return { sid: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), exos: [], mesures: {}, bassin: 25, vue: 'accueil', date: auj(), type: 'Diagnostic', nageurs: [], frise: '', rep: {}, defaut: {}, niveau: {}, travail: {}, seul: {} }; }
+function neuve() { return { sid: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), exos: [], mesures: {}, bassin: 25, vue: 'accueil', date: auj(), type: 'Diagnostic', nageurs: [], frise: '', rep: {}, defaut: {}, niveau: {}, travail: {}, seul: {}, auto: {}, regle: {} }; }
 function sauver(change) { if (change) S.change = true; garder(P + 'seance', S); }
 
 // ===== 2. Passerelle avec le script Google =====
@@ -44,13 +44,13 @@ function rafraichir() {
 let envoi = false;
 function viderFile() {
   if (envoi || !file.length || DEMO || !CLE) return Promise.resolve();
-  envoi = true; const lot = file.slice(); let rate = '', faits = 0;
+  envoi = true; const lot = file.slice(); let rate = '', faits = 0; const avis = [];
   // Une saisie refusée ne bloque pas les suivantes ; elle reste sur l'appareil.
-  return lot.reduce((p, x) => p.then(() => appeler('appDiagEnregistrer', [x.saisie])).then(() => { faits++; file = file.filter(y => y !== x); garder(P + 'file', file.length ? file : null); }, e => { rate = e.message; }), Promise.resolve())
+  return lot.reduce((p, x) => p.then(() => appeler('appDiagEnregistrer', [x.saisie])).then(r => { if (r && r.avis) avis.push(...r.avis); faits++; file = file.filter(y => y !== x); garder(P + 'file', file.length ? file : null); }, e => { rate = e.message; }), Promise.resolve())
     .then(() => {
       envoi = false; etatReseau = rate;
       if (!rate && file.length) return viderFile();   // corrigée pendant l'envoi
-      toast(rate ? 'Gardé sur l\'appareil, pas encore rangé : ' + rate + '.' : 'Rangé dans le Carnet des séances.');
+      toast(rate ? 'Gardé sur l\'appareil, pas encore rangé : ' + rate + '.' : 'Rangé dans le Carnet des séances.' + (avis.length ? ' ' + avis.join('. ') + '.' : ''));
       if (faits) return rafraichir().then(() => { if (rate) { etatReseau = rate; if (S.vue === 'accueil') dessiner(); } });
       if (S.vue === 'accueil') dessiner();
     });
@@ -98,7 +98,42 @@ function resume(id) {
   const fait = S.exos.length ? S.exos.slice(0, 5).map(x => x.texte.replace(/[.;]/g, ',')).join(', ') : S.type === 'Diagnostic' ? 'premier bilan dans l\'eau' : S.type === 'Bilan' ? 'bilan des progrès' : vus.slice(0, 4).join(', ');
   const ok = ns.map(n => ({ n, l: acquisDuJour(cleN(n)).slice(-3) })).filter(x => x.l.length).map(x => qui(x.n, x.l.join(', '))).join(' ; ');
   const tr = ns.map(n => ({ n, p: priorite(cleN(n)) })).filter(x => x.p).map(x => qui(x.n, '« ' + x.p.e.titre + ' » (' + x.p.e.texte.replace(/\s*\([^)]*\)/g, '') + ')')).join(' ; ');
-  return 'Résumé : Fait : ' + (fait || 'séance') + '.' + (ok ? ' Réussi : ' + ok + '.' : '') + (tr ? ' À travailler : ' + tr + '.' : '') + (ns.some(n => S.seul[cleN(n)]) ? ' Avec séance.' : '');
+  return 'Résumé : Fait : ' + (fait || 'séance') + '.' + (ok ? ' Réussi : ' + ok + '.' : '') + (tr ? ' À travailler : ' + tr + '.' : '') + seuls(ns, qui);
+}
+/** Fin du résumé. « Avec séance » demande à l'Oracle d'écrire la séance ; « Sans séance » l'enlève pour un client qui en a d'habitude. */
+function seuls(ns, qui) {
+  const l = ns.filter(n => seulDe(cleN(n)));
+  if (!l.length) return ns.some(n => habituel(n.id)) ? ' Sans séance.' : '';
+  return ' Entre deux cours : ' + l.map(n => { const a = autoDe(cleN(n)); return qui(n, a.nb + (a.nb > 1 ? ' séances' : ' séance') + ' de ' + a.duree + ' min à faire seul' + (a.volume ? ', environ ' + a.volume + ' m' + (a.nb > 1 ? ' chacune' : '') : '') + (a.nb > 1 ? ', ' + a.freq + ' fois par semaine' : '')); }).join(' ; ') + '. Avec séance.';
+}
+// ----- Séances en autonomie -----
+const habituel = id => !!((D.clients.find(c => c.id === id) || {}).auto);
+const seulDe = k => S.seul[k] === undefined ? habituel(k.split('|')[0]) : S.seul[k];
+/** Mètres par minute de séance, repos compris (estimation à valider par Cairn ; il peut corriger chaque volume). */
+const ALLURE = { Grenouille: 5, Loutre: 12, Manchot: 22, Dauphin: 32, Orque: 42 };
+function prochainCours(id) { return ((fiches[id] || {}).avenir || []).concat(D.cours.filter(c => c.id === id)).map(c => c.date).filter(d => d > S.date).sort()[0] || ''; }
+function autoDe(k) {
+  const c = S.auto[k] || {}, av = (D.nageurs.find(n => cleN(n) === k) || {}).auto || {}, nb = c.nb || av.nb || 1, duree = c.duree || av.duree || 45;
+  const volume = c.volume !== undefined ? c.volume : av.volume && av.duree === duree ? av.volume : Math.round(duree * (ALLURE[niveauDe(k)] || 5) / 50) * 50;
+  const pro = prochainCours(k.split('|')[0]), jours = pro ? Math.max(1, Math.round((new Date(pro) - new Date(S.date)) / 864e5)) : 7;
+  return { nb, duree, volume, freq: c.freq || Math.max(1, Math.min(7, Math.round(nb * 7 / jours))), pro, jours };
+}
+function autonomie(k) {
+  const oui = seulDe(k), a = autoDe(k), sel = (c, l, v, nom, f) => '<label class="note">' + nom + '<select data-au="' + c + '" data-k="' + h(k) + '">' + [...new Set(l.concat(v))].sort((x, y) => x - y).map(x => '<option value="' + x + '"' + (x === v ? ' selected' : '') + '>' + f(x) + '</option>').join('') + '</select></label>';
+  return '<p style="margin-top:14px"><b>Séances en autonomie</b></p><div class="rang"><button data-seul="' + h(k) + '" data-o="1" aria-pressed="' + oui + '" class="' + (oui ? 'choisi' : '') + '">À construire</button><button data-seul="' + h(k) + '" data-o="" aria-pressed="' + !oui + '" class="' + (oui ? '' : 'choisi') + '">Aucune</button></div>'
+    + (oui ? '<div class="deux" style="margin-top:10px">' + sel('nb', [1, 2, 3, 4, 5, 6], a.nb, 'Entre deux cours', x => x + (x > 1 ? ' séances' : ' séance')) + sel('duree', [20, 30, 45, 60, 75, 90], a.duree, 'Durée', x => x + ' min')
+      + sel('volume', Array.from({ length: 13 }, (_, i) => Math.max(0, a.volume - 300 + i * 50)), a.volume, 'Volume par séance', x => x + ' m') + sel('freq', [1, 2, 3, 4, 5, 6, 7], a.freq, 'Fréquence', x => x + ' fois / sem.') + '</div>'
+      + '<p class="note">Total : ' + (a.nb * a.volume).toLocaleString('fr-FR') + ' m et ' + a.nb * a.duree + ' min' + (a.pro ? ' d\'ici le prochain cours, ' + jourFr(a.pro) + ' (' + a.jours + (a.jours > 1 ? ' jours' : ' jour') + ')' : ', pas de prochain cours prévu') + '. Volume proposé selon le niveau et la durée.</p>' : '');
+}
+// ----- Règlement du cours -----
+function reglement(id) {
+  let l = D.cours.filter(c => c.id === id && c.date === S.date); if (!l.length) l = ((fiches[id] || {}).seances || []).filter(s => s.date === S.date && s.due);
+  const nom = (D.clients.find(c => c.id === id) || {}).nom || id;
+  return '<section class="carte"><h3>Règlement, ' + h(nom) + '</h3>' + (l.length ? l.map(c => {
+    const k = id + '|' + c.heure, bloque = c.reglee && c.mode !== 'Espèces', v = S.regle[k] || (c.reglee ? 'especes' : '');
+    return '<p>Cours de ' + h(c.heure) + (c.montant ? ', ' + euros(c.montant) : '') + '</p>' + (bloque ? '<p><span class="etiq r2">Déjà réglé</span> ' + h(c.mode || 'mode non précisé') + '</p>'
+      : '<div class="rang">' + [['especes', 'Réglé en liquide'], ['non', 'Pas réglé']].map(x => '<button data-re="' + h(k) + '" data-v="' + x[0] + '" aria-pressed="' + (v === x[0]) + '" class="' + (v === x[0] ? 'choisi' : '') + '">' + x[1] + '</button>').join('') + '</div>' + (c.reglee && !S.regle[k] ? '<p class="note">Déjà noté réglé en liquide.</p>' : ''));
+  }).join('') : '<p class="note">Pas de cours trouvé pour ce client le ' + jourFr(S.date) + '. Le règlement se note alors dans le Journal.</p>') + '</section>';
 }
 /** Exercices pour le Carnet : une ligne par nageur et par chrono gardé ; sans chrono, une seule ligne. */
 function exosEnvoi() {
@@ -110,7 +145,7 @@ function exosEnvoi() {
   }));
   return l;
 }
-const contenu = () => S.exos.length || Object.values(S.rep).some(r => Object.values(r).some(x => x !== null));
+const contenu = () => S.exos.length || Object.keys(S.regle).length || Object.values(S.seul).some(Boolean) || Object.values(S.rep).some(r => Object.values(r).some(x => x !== null));
 /** Met la séance en file pour le Carnet. Renvoyer la même séance la corrige. */
 function mettreEnFile() {
   S.range = true; S.change = false; garder(P + 'seance', S); if (DEMO) return;
@@ -122,7 +157,8 @@ function saisie() {
     const c = cleE(f, e, s), r = dit(k, c); if (r === undefined) return;
     notes.push({ id: n.id, nageur: n.nom, frise: f.nom, n: e.n, sens: s, resultat: r === null ? '' : RES[r], defaut: r === null ? '' : (S.defaut[k + '|' + cleE(f, e)] || '') });
   }))); });
-  return { sid: S.sid, date: S.date, type: S.type, notes, exercices: exosEnvoi(), fiches: S.nageurs.map(n => { const k = cleN(n), p = priorite(k), x = { id: n.id, nageur: n.nom, public: n.public || '', niveau: niveauDe(k) }; if (p) x.travail = p.e.titre + ' : ' + p.e.texte; return x; }) };
+  return { sid: S.sid, date: S.date, type: S.type, notes, exercices: exosEnvoi(), autonomie: S.nageurs.filter(n => seulDe(cleN(n))).map(n => { const k = cleN(n), a = autoDe(k), p = priorite(k); return { id: n.id, nageur: n.nom, nb: a.nb, duree: a.duree, volume: a.volume, freq: a.freq, travail: p ? p.e.titre : '' }; }),
+    reglements: Object.keys(S.regle).map(c => { const p = c.split('|'); return { id: p[0], heure: p[1], etat: S.regle[c] }; }), fiches: S.nageurs.map(n => { const k = cleN(n), p = priorite(k), x = { id: n.id, nageur: n.nom, public: n.public || '', niveau: niveauDe(k) }; if (p) x.travail = p.e.titre + ' : ' + p.e.texte; return x; }) };
 }
 
 // ===== 4. Écrans =====
@@ -209,8 +245,8 @@ function histoire(s, j, plusieurs) {
   return '<div class="carte"><div class="rang" style="justify-content:space-between;align-items:center"><b>' + jourFr(s.date) + (s.heure ? ', ' + h(s.heure) : '') + '</b>' + (s.due ? '<span class="etiq ' + (s.reglee ? 'r2' : 'r1') + '">' + (s.reglee ? 'Réglé' : 'À régler') + '</span>' : '<span class="etiq gris">' + h(s.statut) + '</span>') + '</div>'
     + '<p class="note">' + h([s.lieu, s.due ? s.statut + ', ' + euros(s.montant) : ''].filter(Boolean).join(' · ')) + '</p>'
     + (j ? '<details><summary>Contenu de la séance</summary>'
-      + (Object.keys(ex).length ? '<ul class="liste">' + Object.values(ex).map(e => '<li><b>' + h(e.x.texte) + '</b>' + (e.x.remarque ? ' (' + h(e.x.remarque) + ')' : '') + e.t.filter(t => t.temps).map(t => '<br>' + q(t.nageur) + h(t.temps) + '<br><span class="note">' + h([t.tranches, t.virages && 'virages ' + t.virages, t.coulees && 'coulées en m, ' + t.coulees].filter(Boolean).join(' ; ')) + '</span>').join('') + '</li>').join('') + '</ul>' : '')
-      + (j.etapes.length ? '<ul class="liste">' + j.etapes.map(e => '<li>' + q(e.nageur) + h(e.titre + (e.sens ? ' (' + e.sens.toLowerCase() + ')' : '')) + ' : ' + h(e.resultat.toLowerCase()) + (e.defaut ? '<br><span class="note">Défaut vu : ' + h(e.defaut) + '</span>' : '') + '</li>').join('') + '</ul>' : '') + '</details>' : '<p class="note">Pas de contenu noté.</p>') + '</div>';
+      + (Object.keys(ex).length ? '<ul class="liste">' + Object.values(ex).map(e => '<li><b>' + h(e.x.texte) + '</b>' + (e.x.remarque ? ' (' + h(e.x.remarque) + ')' : '') + e.t.filter(t => t.temps).map(t => '<br>' + q(t.nageur) + h(t.temps) + '<br><span class="note">' + h([t.tranches, t.virages && 'virages ' + t.virages, t.coulees && 'coulées en m, ' + t.coulees, t.propulsion && 'propulsion ' + t.propulsion].filter(Boolean).join(' ; ')) + '</span>').join('') + '</li>').join('') + '</ul>' : '')
+      + (j.etapes.length ? '<ul class="liste">' + j.etapes.map(e => '<li>' + q(e.nageur) + h(e.titre + (e.sens ? ' (' + e.sens.toLowerCase() + ')' : '')) + ' : ' + h(e.resultat.toLowerCase()) + (e.defaut ? '<br><span class="note">Défaut vu : ' + h(e.defaut) + '</span>' : '') + '</li>').join('') + '</ul>' : '') + ((j.autonomie || []).length ? '<ul class="liste">' + j.autonomie.map(a => '<li>' + q(a.nageur) + 'en autonomie, ' + a.nb + ' × ' + a.duree + ' min, ' + a.volume + ' m, ' + a.freq + ' fois par semaine</li>').join('') + '</ul>' : '') + '</details>' : '<p class="note">Pas de contenu noté.</p>') + '</div>';
 }
 /** Nouvelle séance pour ce client. La séance ouverte est d'abord rangée toute seule : rien ne se perd. */
 function commencer(id) {
@@ -262,7 +298,7 @@ function mesures(x) {
   return S.nageurs.map(n => ((S.mesures[x.id] || {})[cleN(n)] || []).map((c, i) => {
     const rec = record(n, x, c.d), t = c.splits.filter(p => p.m);
     return '<div class="virage"><div class="exo"><div><b>' + h(n.nom) + '</b> ' + temps(c.ms) + ' sur ' + c.d + ' m' + (rec ? '<br><span class="note">' + (c.ms < rec ? 'Record battu, avant ' : 'Record ') + temps(rec) + '</span>' : '') + '</div><button data-ann="' + x.id + '#' + i + '" data-k="' + h(cleN(n)) + '">Annuler</button></div>'
-      + '<details><summary>Détail</summary><table><tr><th>Mètres</th><th>Tranche</th><th>Virage</th><th>Coulée</th></tr>' + c.splits.map(p => '<tr><td>' + (p.m || 'Départ') + '</td><td>' + (p.m ? temps(p.ms - ((t[t.indexOf(p) - 1] || {}).ms || 0)) : '') + '</td><td>' + (p.virage || '') + '</td><td>' + (p.coulee ? String(p.coulee).replace('.', ',') + ' m' : '') + '</td></tr>').join('') + '</table></details></div>';
+      + '<details><summary>Détail</summary><table><tr><th>Mètres</th><th>Tranche</th><th>Virage</th><th>Coulée</th></tr>' + c.splits.map(p => '<tr><td>' + (p.m || 'Départ') + '</td><td>' + (p.m ? temps(p.ms - ((t[t.indexOf(p) - 1] || {}).ms || 0)) : '') + '</td><td>' + (p.virage || '') + '</td><td>' + (p.coulee ? String(p.coulee).replace('.', ',') + ' m' : '') + ((p.prop || []).length ? '<br>' + p.prop.join(' + ').toLowerCase() : '') + '</td></tr>').join('') + '</table></details></div>';
   }).join('')).join('');
 }
 function brancherMesures(re) {
@@ -277,7 +313,8 @@ function ouvrirChrono(idx) {
   if (!S.ch || S.ch.exo !== idx) { const x = S.exos.find(y => y.id === idx); S.ch = { exo: idx, d: x.d || 50, par: {} }; S.nageurs.forEach(n => { S.ch.par[cleN(n)] = vierge(); }); }
   aller('chrono');
 }
-const vierge = () => ({ t0: 0, touches: [], depart: 0 });
+const vierge = () => ({ t0: 0, touches: [], depart: 0, departProp: [] });
+const PROPULSIONS = ['Brasse', 'Battement', 'Laisse glisser', 'Ondulation'];
 const nbMurs = () => Math.max(1, Math.ceil(S.ch.d / S.bassin));
 const metres = i => Math.min((i + 1) * S.bassin, S.ch.d);
 const fini = p => p.touches.length >= nbMurs();
@@ -301,19 +338,21 @@ function chrono() {
 function tuile(i) {
   const n = S.nageurs[i], p = S.ch.par[cleN(n)], z = app.querySelector('section[data-i="' + i + '"]'), der = p.touches[p.touches.length - 1], f = fini(p);
   const ligne = (t, o, virage, k) => '<div class="virage"><b>' + t + '</b>' + (virage ? '<div class="rang" style="margin:6px 0">' + ['Culbute', 'Main'].map(v => '<button data-vi="' + k + '" data-ty="' + v + '" aria-pressed="' + (o.virage === v) + '" class="' + (o.virage === v ? 'choisi' : '') + '">' + (v === 'Main' ? 'Virage main' : v) + '</button>').join('') + '</div>' : '')
-    + '<div class="rang" style="align-items:center;margin-top:6px"><span class="note">Coulée</span><div class="pas"><button data-co="' + k + '" data-s="-0.5" aria-label="Coulée, moins 0,5 m">−</button><span>' + (o.coulee ? String(o.coulee).replace('.', ',') + ' m' : 'non notée') + '</span><button data-co="' + k + '" data-s="0.5" aria-label="Coulée, plus 0,5 m">+</button></div></div></div>';
+    + '<div class="rang" style="align-items:center;margin-top:6px"><span class="note">Coulée</span><div class="pas"><button data-co="' + k + '" data-s="-0.5" aria-label="Coulée, moins 0,5 m">−</button><span>' + (o.coulee ? String(o.coulee).replace('.', ',') + ' m' : 'non notée') + '</span><button data-co="' + k + '" data-s="0.5" aria-label="Coulée, plus 0,5 m">+</button></div></div><div class="rang prop">' + PROPULSIONS.map(x => { const oui = (o.prop || []).includes(x); return '<button data-pr="' + k + '" data-x="' + x + '" aria-pressed="' + oui + '" class="' + (oui ? 'choisi' : '') + '">' + x + '</button>'; }).join('') + '</div></div>';
   // Dernier virage en premier : c'est celui qu'on vient de voir
   const v = p.touches.map((o, k) => k < nbMurs() - 1 ? ligne(metres(k) + ' m : ' + temps(o.ms), o, true, k) : '').reverse();
   z.innerHTML = '<button class="tuile' + (f ? ' fini' : '') + '" ' + (f ? 'disabled style="opacity:1"' : '') + '><b>' + h(n.nom) + '</b>' + (!p.t0 ? '<span class="t">Départ</span>' : f ? '<span class="t">' + temps(der.ms) + '</span><span>Arrivé</span>'
       : '<span class="t" data-t="' + p.t0 + '"></span><span>' + (p.touches.length === nbMurs() - 1 ? 'Touche à l\'arrivée' : 'Touche au mur des ' + metres(p.touches.length) + ' m') + (der ? ', dernier ' + temps(der.ms) : '') + '</span>') + '</button>'
     + (p.t0 ? '<div class="rang" style="margin-top:8px"><button data-un>' + (der ? 'Annuler la dernière touche' : 'Annuler le départ') + '</button>' + (der ? '<button data-zero>Recommencer ' + h(n.nom) + '</button>' : '') + '</div>'
-      + (v[0] || '') + (v.length > 1 && v.slice(1).join('') ? (v[0] ? '<details' + (p.ouvert ? ' open' : '') + '><summary>Virages d\'avant</summary>' + v.slice(1).join('') + '</details>' : v.slice(1).join('')) : '') + ligne('Départ', { coulee: p.depart }, false, -1) : '');
+      + (v[0] || '') + (v.length > 1 && v.slice(1).join('') ? (v[0] ? '<details' + (p.ouvert ? ' open' : '') + '><summary>Virages d\'avant</summary>' + v.slice(1).join('') + '</details>' : v.slice(1).join('')) : '') + ligne('Départ', { coulee: p.depart, prop: p.departProp }, false, -1) : '');
   const re = () => { sauver(); tuile(i); };
   z.querySelector('.tuile').onclick = () => { const t = Date.now(); if (!p.t0) { p.t0 = t; veiller(); sauver(); dessiner(); return; } if (der && t - p.t0 - der.ms < 1500) return; p.touches.push({ ms: t - p.t0 }); re(); };   // deux touches en moins de 1,5 s = un rebond du doigt
   const un = z.querySelector('[data-un]'); if (un) un.onclick = () => { if (der) p.touches.pop(); else p.t0 = 0; sauver(); if (der) tuile(i); else dessiner(); };
   const ze = z.querySelector('[data-zero]'); if (ze) ze.onclick = () => { const av = Object.assign({}, p), ch = S.ch; ch.par[cleN(n)] = vierge(); sauver(); dessiner(); toast('Chrono de ' + n.nom + ' annulé.', 'Remettre', () => { if (S.ch !== ch || S.vue !== 'chrono') return; ch.par[cleN(n)] = av; sauver(); dessiner(); }); };
   const d = z.querySelector('details'); if (d) d.ontoggle = () => { p.ouvert = d.open; };
   z.querySelectorAll('[data-vi]').forEach(b => b.onclick = () => { const o = p.touches[b.dataset.vi]; o.virage = o.virage === b.dataset.ty ? '' : b.dataset.ty; re(); });
+  // Plusieurs propulsions possibles dans une même coulée (ondulation puis battement)
+  z.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { const k = +b.dataset.pr, x = b.dataset.x, a = (k < 0 ? p.departProp : p.touches[k].prop) || [], l = a.includes(x) ? a.filter(y => y !== x) : a.concat(x); if (k < 0) p.departProp = l; else p.touches[k].prop = l; re(); });
   // Premier appui : 5 m, une valeur courante, puis on ajuste de 0,5 en 0,5
   z.querySelectorAll('[data-co]').forEach(b => b.onclick = () => { const k = +b.dataset.co, a = k < 0 ? p.depart : p.touches[k].coulee, c = a ? Math.max(0, Math.min(25, a + +b.dataset.s)) : 5; if (k < 0) p.depart = c; else p.touches[k].coulee = c; re(); });
 }
@@ -323,8 +362,8 @@ function garderTemps() {
   const faire = () => {
     ok.forEach(n => {
       const p = C.par[cleN(n)], l = p.touches, M = S.mesures[C.exo] = S.mesures[C.exo] || {};
-      const sp = l.map((o, i) => ({ m: metres(i), ms: o.ms, virage: i < nbMurs() - 1 ? o.virage || '' : '', coulee: i < nbMurs() - 1 ? o.coulee || 0 : 0 }));
-      if (p.depart) sp.unshift({ m: 0, ms: 0, virage: '', coulee: p.depart });
+      const sp = l.map((o, i) => ({ m: metres(i), ms: o.ms, virage: i < nbMurs() - 1 ? o.virage || '' : '', coulee: i < nbMurs() - 1 ? o.coulee || 0 : 0, prop: i < nbMurs() - 1 ? o.prop || [] : [] }));
+      if (p.depart || (p.departProp || []).length) sp.unshift({ m: 0, ms: 0, virage: '', coulee: p.depart, prop: p.departProp || [] });
       (M[cleN(n)] = M[cleN(n)] || []).push({ d: metres(l.length - 1), ms: l[l.length - 1].ms, splits: sp });
     });
     S.ch = null; sauver(true); if (veille) { veille.release().catch(() => {}); veille = null; } aller('seance'); toast('Temps gardés.');
@@ -425,14 +464,19 @@ function bilan() {
         + (pg.length ? '<p><b>Progrès depuis le départ</b></p><ul style="margin:4px 0;padding-left:22px">' + pg.map(x => '<li>' + h(x) + '</li>').join('') + '</ul>' : '')
         + (p ? '<p style="margin-top:14px"><b>À travailler en premier</b></p><div class="rang">' + l.slice(0, 5).map(x => '<button data-tr="' + h(x.c) + '" data-k="' + h(k) + '" aria-pressed="' + (x.c === p.c) + '" class="' + (x.c === p.c ? 'choisi' : '') + '">' + h(x.e.titre) + '</button>').join('') + '</div><p>' + h(p.e.texte) + '</p>'
           + (p.e.ateliers.length ? '<details open><summary>Ateliers de ta bibliothèque</summary>' + p.e.ateliers.slice(0, 3).map(atelier).join('') + '</details>' : '<p class="note">Pas encore d\'atelier pour cette étape dans ta bibliothèque.</p>') : '')
-        + '<p><button data-seul="' + h(k) + '" aria-pressed="' + !!S.seul[k] + '" class="' + (S.seul[k] ? 'choisi' : '') + '">' + (S.seul[k] ? 'Séance à faire seul : demandée' : 'Demander une séance à faire seul') + '</button></p></section>';
+        + autonomie(k) + '</section>';
     }).join('')
+    + ids.map(reglement).join('')
     + (contenu() ? '<p><button class="principal" id="ranger" style="width:100%;min-height:60px">' + (S.range && !S.change ? 'Rangé. Ranger à nouveau' : 'Ranger dans le Carnet') + '</button></p><h2>Résumé pour l\'agenda</h2><p class="note">Colle-le dans la description du cours. Il deviendra un SMS à relire dans ton Journal.</p>' + ids.map((id, i) => '<p><textarea id="res' + i + '" aria-label="Résumé">' + h(resume(id)) + '</textarea></p><p><button data-copie="res' + i + '">Copier le résumé</button></p>').join('') : '');
   menu();
   const redessiner = () => { const y = window.scrollY; sauver(true); dessiner(); window.scrollTo(0, y); };
   app.querySelectorAll('[data-nv]').forEach(b => b.onclick = () => { S.niveau[b.dataset.k] = b.dataset.nv; redessiner(); });
   app.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { S.travail[b.dataset.k] = b.dataset.tr; redessiner(); });
-  app.querySelectorAll('[data-seul]').forEach(b => b.onclick = () => { S.seul[b.dataset.seul] = !S.seul[b.dataset.seul]; redessiner(); });
+  app.querySelectorAll('[data-seul]').forEach(b => b.onclick = () => { S.seul[b.dataset.seul] = !!b.dataset.o; redessiner(); });
+  app.querySelectorAll('[data-au]').forEach(b => b.onchange = () => { const a = S.auto[b.dataset.k] = Object.assign({}, S.auto[b.dataset.k]), c = b.dataset.au; a[c] = +b.value; if (c === 'nb') delete a.freq; if (c === 'duree') delete a.volume; redessiner(); });
+  app.querySelectorAll('[data-re]').forEach(b => b.onclick = () => { if (S.regle[b.dataset.re] === b.dataset.v) delete S.regle[b.dataset.re]; else S.regle[b.dataset.re] = b.dataset.v; redessiner(); });
+  // Date du prochain cours et règlements : la fiche du client
+  ids.filter(id => !frais[id]).forEach(id => { frais[id] = 'Lecture en cours'; ouvrirFiche(id).then(() => { if (S.vue === 'bilan' && frais[id] === true) { const y = window.scrollY; dessiner(); window.scrollTo(0, y); } }); });
   app.querySelectorAll('[data-copie]').forEach(b => b.onclick = () => {
     const z = $('#' + b.dataset.copie), aLaMain = () => { z.focus(); z.select(); toast('Texte sélectionné : copie-le à la main.'); };
     try { navigator.clipboard.writeText(z.value).then(() => toast('Résumé copié.'), aLaMain); } catch (e) { aLaMain(); }
@@ -445,6 +489,7 @@ function bilan() {
 // ===== 5. Départ =====
 window.addEventListener('online', viderFile);
 if (!S.sid || !S.exos || (S.date !== auj() && !contenu())) S = neuve();
+S = Object.assign(neuve(), S);
 if (!D && S.vue !== 'accueil') S.vue = 'accueil';
 dessiner();
 if (!DEMO) { viderFile(); rafraichir(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); }
