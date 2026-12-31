@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Diagnostic des nageurs</title>
+<meta name="claude:search" content="Outil de bord de bassin pour diagnostiquer 1 à 3 nageurs en cours particulier : on note chaque étape Pas encore, En cours ou Acquis, puis l'outil propose un niveau, une priorité, des ateliers et un résumé à copier. Style médiéval, parchemin et bleu profond.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14324a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* Diagnostic des nageurs (31/12/2026). Cahier des charges : journal-source › docs/cahiers-des-charges/15-diagnostic-nageurs.md */
+:root{color-scheme:light;--eau:#14324a;--eau2:#1f4c6d;--clair:#f7edd3;--fond:#e9dcbc;--carte:#fbf4e1;--encre:#2c2013;--doux:#6b5636;--filet:#b3976064;--or:#a87a12;
+--non:#a3341f;--mi:#9a6400;--oui:#2c6b38;--champ:#fffaf0}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--fond:#101c26;--carte:#1a2a37;--encre:#f3e8cd;--doux:#c3b28a;--filet:#c9ab6440;--or:#e0b95a;--non:#c2513a;--mi:#a87416;--oui:#3b8049;--champ:#0f1a23}}
+:root[data-theme=dark]{color-scheme:dark;--fond:#101c26;--carte:#1a2a37;--encre:#f3e8cd;--doux:#c3b28a;--filet:#c9ab6440;--or:#e0b95a;--non:#c2513a;--mi:#a87416;--oui:#3b8049;--champ:#0f1a23}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--fond);color:var(--encre);font:18px/1.4 "EB Garamond",Georgia,serif;-webkit-tap-highlight-color:transparent;overflow-x:clip}
+header{background:var(--eau);color:var(--clair);padding:calc(12px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left))}
+.large{max-width:900px;margin:0 auto}
+h1{font:700 24px/1.1 Cinzel,Georgia,serif;margin:0;display:flex;gap:12px;align-items:center}
+h1 img{width:40px;height:40px;border-radius:8px}
+h2{font:700 21px/1.2 Cinzel,Georgia,serif;margin:26px 0 10px}
+h3{font:700 19px/1.2 Cinzel,Georgia,serif;margin:0}
+p{margin:6px 0}
+main{max-width:900px;margin:0 auto;padding:4px 16px calc(110px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:600 17px system-ui,sans-serif;color:inherit}
+button{min-height:48px;border-radius:10px;border:1.5px solid var(--doux);background:var(--carte);padding:8px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+button:disabled{opacity:.5}
+input,select,textarea{width:100%;min-height:48px;border:1.5px solid var(--doux);border-radius:10px;background:var(--champ);padding:8px 12px;font-weight:400}
+textarea{min-height:150px;font-size:16px;line-height:1.4}
+.note{color:var(--doux);font-size:16px}
+.rang{display:flex;flex-wrap:wrap;gap:10px}
+.principal{background:var(--eau2);border-color:var(--eau2);color:#fff}
+.choisi{background:var(--eau2);border-color:var(--eau2);color:#fff}
+.carte{background:var(--carte);border:1px solid var(--filet);border-radius:12px;padding:14px;margin:12px 0}
+.nageurs button{display:flex;align-items:center;gap:10px;text-align:left}
+.animal{width:34px;height:34px;object-fit:contain}
+.bandeau{position:sticky;top:0;z-index:3;background:var(--eau);color:var(--clair);margin:0 -16px;padding:calc(8px + env(safe-area-inset-top)) 16px 8px}
+.onglets{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.onglets button{flex:none;background:transparent;border-color:#f7edd366;color:var(--clair);min-height:44px}
+.onglets .choisi{background:var(--clair);color:#14324a;border-color:var(--clair)}
+.phase{font:600 17px Cinzel,Georgia,serif;color:var(--doux);margin:22px 0 0}
+.tete{display:flex;gap:12px;align-items:baseline}
+.num{font:700 26px/1 Cinzel,Georgia,serif;color:var(--or)}
+.qui{display:grid;grid-template-columns:minmax(76px,1fr) minmax(0,3.4fr) 44px;gap:8px;align-items:center;padding:8px 0 0}
+.qui b{font:600 17px/1.15 system-ui,sans-serif;overflow-wrap:anywhere}
+.qui small,.avant{display:block;font:400 14px/1.2 system-ui,sans-serif;color:var(--doux)}
+.trois{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.trois button{padding:4px 2px;font-size:15px;line-height:1.1;min-height:52px}
+.r0{background:var(--non)!important;border-color:var(--non)!important;color:#fff!important}
+.r1{background:var(--mi)!important;border-color:var(--mi)!important;color:#fff!important}
+.r2{background:var(--oui)!important;border-color:var(--oui)!important;color:#fff!important}
+.stylo{padding:0;min-height:44px;font-size:14px}
+.stylo.plein{border-color:var(--or);border-width:3px}
+details{margin-top:10px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--doux);font-size:17px;text-decoration:underline;text-underline-offset:3px}
+.atelier{padding:8px 0;border-top:1px solid var(--filet)}
+.pied{position:fixed;left:0;right:0;bottom:0;z-index:4;background:var(--eau);padding:10px max(16px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.pied .large{display:flex;gap:10px}.pied button{flex:1;border-color:#f7edd388;background:transparent;color:var(--clair)}
+.pied .principal{background:var(--clair);color:#14324a;flex:2}
+.profil{display:flex;gap:14px;align-items:center;margin-bottom:12px}.profil img{width:92px;height:92px;object-fit:contain}
+.niveaux{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.niveaux button{padding:6px 2px;font-size:13px;display:grid;justify-items:center;gap:2px}
+.frise{display:flex;gap:3px;margin:4px 0 10px}.frise i{flex:1;height:14px;border-radius:3px;background:var(--filet)}
+.avis{background:var(--mi);color:#fff;border-radius:10px;padding:10px 14px;margin:12px 0;font:600 16px/1.35 system-ui,sans-serif}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:9;max-width:560px;margin:auto;background:#0b1d2b;color:#fff;border-radius:12px;padding:12px 16px;font:600 16px/1.35 system-ui,sans-serif;display:flex;gap:12px;align-items:center;justify-content:space-between}
+#toast[hidden]{display:none}#toast button{background:#fff;color:#0b1d2b;border:0;flex:none}
+@media(max-width:560px){.qui{grid-template-columns:minmax(0,1fr) 60px;gap:4px 8px}.qui b{grid-column:1;grid-row:1}.qui small,.qui .avant{display:inline;margin-left:8px}.qui .stylo{grid-column:2;grid-row:1}.qui>span{display:none}.trois{grid-column:1/-1}.trois button{white-space:nowrap}
+.niveaux{gap:4px}.niveaux button{font-size:11.5px;padding:6px 0;letter-spacing:-.02em}h1{font-size:21px}}
+</style>
+</head>
+<body>
+<header><div class="large"><h1><img src="icone-192.png" alt="">Diagnostic des nageurs</h1></div></header>
+<main id="app"></main>
+<div id="pied"></div>
+<div id="toast" role="status" hidden></div>
+<script src="diagnostic.js"></script>
+</body>
+</html>
