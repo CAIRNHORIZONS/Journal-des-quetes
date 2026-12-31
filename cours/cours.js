@@ -25,7 +25,7 @@ let S = lireM(P + 'seance', null) || neuve();    // saisie en cours
 let file = lireM(P + 'file', []);                // saisies pas encore rangées dans le Carnet
 let etatReseau = '';
 function auj() { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
-function neuve() { return { sid: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), exos: [], mesures: {}, bassin: 25, vue: 'accueil', date: auj(), type: 'Diagnostic', nageurs: [], frise: '', rep: {}, defaut: {}, niveau: {}, travail: {}, seul: {}, auto: {}, regle: {} }; }
+function neuve() { return { sid: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), exos: [], mesures: {}, bassin: 25, vue: 'accueil', date: auj(), type: 'Diagnostic', nageurs: [], frise: '', rep: {}, defaut: {}, niveau: {}, travail: {}, seul: {}, auto: {}, regle: {}, series: {}, fins: {} }; }
 function sauver(change) { if (change) S.change = true; garder(P + 'seance', S); }
 
 // ===== 2. Passerelle avec le script Google =====
@@ -38,8 +38,15 @@ function appeler(fn, args) {
 }
 function rafraichir() {
   if (DEMO || !CLE) return Promise.resolve();
-  return appeler('appDiagLire', []).then(r => { D = r; frais = {}; garder(P + 'fiches', fiches); [...new Set(coursRestants().filter(c => c.date === auj()).map(c => c.id))].reduce((p, id) => p.then(() => ouvrirFiche(id)), Promise.resolve()); garder(P + 'donnees', D); etatReseau = ''; if (S.vue === 'accueil') dessiner(); })
+  return appeler('appDiagLire', []).then(r => { D = r; frais = {}; partagerGrimoire(); garder(P + 'fiches', fiches); [...new Set(coursRestants().filter(c => c.date === auj()).map(c => c.id))].reduce((p, id) => p.then(() => ouvrirFiche(id)), Promise.resolve()); garder(P + 'donnees', D); etatReseau = ''; if (S.vue === 'accueil') dessiner(); })
     .catch(e => { etatReseau = e.message; if (S.vue === 'accueil') dessiner(); });
+}
+/** Les exercices du Grimoire de cet appareil rejoignent la bibliothèque commune du Carnet, une seule fois chacun. */
+function partagerGrimoire() {
+  try { if (!localStorage.getItem('bordDeBassin.v1')) return; } catch (e) { return; }
+  const connus = {}; (D.biblio || []).forEach(x => { connus[plat(x.texte).trim()] = 1; }); (D.masques || []).forEach(t => { connus[plat(t).trim()] = 1; });
+  const l = grimoire().filter(x => { const c = plat(x.texte).trim(); if (connus[c]) return false; connus[c] = 1; return true; }).slice(0, 200);
+  if (l.length) appeler('appBiblioAjouter', [l, 'Grimoire']).catch(() => {});   // on réessaiera à la prochaine ouverture
 }
 let envoi = false;
 function viderFile() {
@@ -68,17 +75,22 @@ function resultat(k, c) { const r = dit(k, c); if (r === 0 || r > 0) return r; c
 /** Une étape en deux sens n'est acquise que si le ventre ET le dos le sont. */
 function etatEtape(k, f, e) { const r = sensDe(e).map(s => resultat(k, cleE(f, e, s))); return r.every(x => x === undefined) ? undefined : Math.min.apply(null, r.map(x => x === undefined ? 1 : x)); }
 const frise = nom => D.frises.find(f => f.nom.toLowerCase() === nom.toLowerCase());
-/** Niveau PROPOSÉ (règle à valider par Cairn) : il choisit toujours lui-même. */
+/** RÈGLE DES NIVEAUX, validée par Cairn le 31/12/2026, à affiner plus tard : c'est le seul endroit à changer.
+ *  Du plus haut au plus bas ; le premier niveau dont toutes les étapes sont acquises est proposé. [de, à] = numéros d'étapes ; [] = toute la frise. */
+const REGLE_NIVEAUX = [
+  ['Orque', { 'Crawl adulte': [], 'Dos': [], 'Brasse': [], 'Papillon': [] }],
+  ['Dauphin', { 'Crawl adulte': [1, 6], 'Dos': [] }],
+  ['Manchot', { 'Crawl adulte': [1, 4] }],
+  ['Loutre', { 'Grand débutant': [8, 8] }]       // se met seul sur le dos pour se reposer
+];                                               // sinon : Grenouille
+/** Niveau proposé : Cairn choisit toujours lui-même. */
 function niveauPropose(k) {
-  const acquis = (nom, max) => { const f = frise(nom); return !!f && f.etapes.filter(e => !max || e.n <= max).every(e => etatEtape(k, f, e) === 2); };
   const vu = nom => { const f = frise(nom); return !!f && f.etapes.some(e => etatEtape(k, f, e) !== undefined); };
+  const acquis = (nom, b) => { const f = frise(nom), l = f ? f.etapes.filter(e => !b.length || (e.n >= b[0] && e.n <= b[1])) : []; return l.length > 0 && l.every(e => etatEtape(k, f, e) === 2); };
   if (!D.frises.some(f => vu(f.nom))) return '';
-  if (['Crawl adulte', 'Dos', 'Brasse', 'Papillon'].every(n => acquis(n))) return 'Orque';
-  if (acquis('Crawl adulte', 6) && acquis('Dos')) return 'Dauphin';
-  if (acquis('Crawl adulte', 4)) return 'Manchot';
-  const g = frise('Grand débutant'), e8 = g && g.etapes.find(e => e.n === 8);
-  if ((e8 && etatEtape(k, g, e8) === 2) || !vu('Grand débutant')) return 'Loutre';
-  return 'Grenouille';
+  const r = REGLE_NIVEAUX.find(x => Object.keys(x[1]).every(nom => acquis(nom, x[1][nom])));
+  // Vu directement dans une nage, sans passer par la frise Grand débutant : au moins Loutre
+  return r ? r[0] : vu('Grand débutant') ? 'Grenouille' : 'Loutre';
 }
 /** Étapes observées et pas encore acquises, dans l'ordre des frises : la première est la priorité proposée. */
 function aTravailler(k) { const l = []; D.frises.forEach(f => f.etapes.forEach(e => { const r = etatEtape(k, f, e); if (r !== undefined && r < 2) l.push({ f, e, r, c: cleE(f, e) }); })); return l; }
@@ -95,7 +107,7 @@ const niveauDe = k => S.niveau[k] || [(nageur(k) || {}).niveau || '', niveauProp
 function resume(id) {
   const ns = S.nageurs.filter(n => n.id === id), qui = (n, t) => ns.length > 1 ? n.nom + ', ' + t : t;
   const vus = []; D.frises.forEach(f => f.etapes.forEach(e => { if (ns.some(n => sensDe(e).some(s => dit(cleN(n), cleE(f, e, s)) !== undefined))) vus.push(e.titre); }));
-  const fait = S.exos.length ? S.exos.slice(0, 5).map(x => x.texte.replace(/[.;]/g, ',')).join(', ') : S.type === 'Diagnostic' ? 'premier bilan dans l\'eau' : S.type === 'Bilan' ? 'bilan des progrès' : vus.slice(0, 4).join(', ');
+  const fait = S.exos.length ? blocs().slice(0, 5).map(b => { const t = b.l.map(x => x.texte.replace(/[.;:]/g, ',')).join(', '); return b.g ? b.fois + ' fois ' + (b.l.length > 1 ? '(' + t + ')' : t) : t; }).join(', ') : S.type === 'Diagnostic' ? 'premier bilan dans l\'eau' : S.type === 'Bilan' ? 'bilan des progrès' : vus.slice(0, 4).join(', ');
   const ok = ns.map(n => ({ n, l: acquisDuJour(cleN(n)).slice(-3) })).filter(x => x.l.length).map(x => qui(x.n, x.l.join(', '))).join(' ; ');
   const tr = ns.map(n => ({ n, p: priorite(cleN(n)) })).filter(x => x.p).map(x => qui(x.n, '« ' + x.p.e.titre + ' » (' + x.p.e.texte.replace(/\s*\([^)]*\)/g, '') + ')')).join(' ; ');
   return 'Résumé : Fait : ' + (fait || 'séance') + '.' + (ok ? ' Réussi : ' + ok + '.' : '') + (tr ? ' À travailler : ' + tr + '.' : '') + seuls(ns, qui);
@@ -137,11 +149,11 @@ function reglement(id) {
 }
 /** Exercices pour le Carnet : une ligne par nageur et par chrono gardé ; sans chrono, une seule ligne. */
 function exosEnvoi() {
-  const l = [];
+  const l = [], B = blocs(), G = B.filter(b => b.g), serie = x => x.g ? 'Série ' + (G.findIndex(b => b.g === x.g) + 1) + ' : ' + S.series[x.g] + ' fois' : '';
   S.exos.forEach((x, i) => S.nageurs.forEach(n => {
-    const base = { id: n.id, nageur: n.nom, ref: x.id, ordre: i + 1, texte: x.texte, d: x.d || 0, nage: x.nage || '', remarque: x.remarque || '' }, m = (S.mesures[x.id] || {})[cleN(n)] || [];
+    const base = { id: n.id, nageur: n.nom, ref: x.id, ordre: i + 1, texte: x.texte, d: x.d || 0, nage: x.nage || '', remarque: x.remarque || '', serie: serie(x) }, m = (S.mesures[x.id] || {})[cleN(n)] || [];
     if (!m.length) l.push(Object.assign({ passage: 0, ms: 0, splits: [] }, base));
-    m.forEach((c, j) => l.push(Object.assign({}, base, { d: c.d, passage: j + 1, ms: c.ms, splits: c.splits })));
+    m.forEach((c, j) => l.push(Object.assign({}, base, { d: c.d, passage: j + 1, ms: c.ms, splits: c.splits, recup: Math.round((c.recup || 0) / 1000) })));
   }));
   return l;
 }
@@ -171,7 +183,7 @@ function toast(t, bouton, action) {
   if (bouton) { const b = document.createElement('button'); b.textContent = bouton; b.onclick = () => { z.hidden = true; action(); }; z.append(b); }
   z.hidden = false; clearTimeout(minuterie); minuterie = setTimeout(() => { z.hidden = true; }, bouton ? 7000 : 3500);
 }
-function dessiner() { arreterHorloge(); ({ accueil, client, qui, seance, chrono, observer, bilan })[S.vue](); }
+function dessiner() { arreterHorloge(); finDictee(); ({ accueil, client, qui, seance, chrono, observer, bilan })[S.vue](); }
 function aller(v) { S.vue = v; sauver(); dessiner(); window.scrollTo(0, 0); }
 
 function accueil() {
@@ -245,14 +257,14 @@ function histoire(s, j, plusieurs) {
   return '<div class="carte"><div class="rang" style="justify-content:space-between;align-items:center"><b>' + jourFr(s.date) + (s.heure ? ', ' + h(s.heure) : '') + '</b>' + (s.due ? '<span class="etiq ' + (s.reglee ? 'r2' : 'r1') + '">' + (s.reglee ? 'Réglé' : 'À régler') + '</span>' : '<span class="etiq gris">' + h(s.statut) + '</span>') + '</div>'
     + '<p class="note">' + h([s.lieu, s.due ? s.statut + ', ' + euros(s.montant) : ''].filter(Boolean).join(' · ')) + '</p>'
     + (j ? '<details><summary>Contenu de la séance</summary>'
-      + (Object.keys(ex).length ? '<ul class="liste">' + Object.values(ex).map(e => '<li><b>' + h(e.x.texte) + '</b>' + (e.x.remarque ? ' (' + h(e.x.remarque) + ')' : '') + e.t.filter(t => t.temps).map(t => '<br>' + q(t.nageur) + h(t.temps) + '<br><span class="note">' + h([t.tranches, t.virages && 'virages ' + t.virages, t.coulees && 'coulées en m, ' + t.coulees, t.propulsion && 'propulsion ' + t.propulsion].filter(Boolean).join(' ; ')) + '</span>').join('') + '</li>').join('') + '</ul>' : '')
+      + (Object.keys(ex).length ? '<ul class="liste">' + Object.values(ex).map(e => '<li><b>' + h(e.x.texte) + '</b>' + (e.x.serie ? ', ' + h(e.x.serie.replace(/^.*: /, '')) : '') + (e.x.remarque ? ' (' + h(e.x.remarque) + ')' : '') + e.t.filter(t => t.temps).map(t => '<br>' + q(t.nageur) + h(t.temps) + '<br><span class="note">' + h([t.tranches, t.virages && 'virages ' + t.virages, t.coulees && 'coulées en m, ' + t.coulees, t.propulsion && 'propulsion ' + t.propulsion, t.recup && 'parti après ' + court(t.recup * 1000) + ' de récup'].filter(Boolean).join(' ; ')) + '</span>').join('') + '</li>').join('') + '</ul>' : '')
       + (j.etapes.length ? '<ul class="liste">' + j.etapes.map(e => '<li>' + q(e.nageur) + h(e.titre + (e.sens ? ' (' + e.sens.toLowerCase() + ')' : '')) + ' : ' + h(e.resultat.toLowerCase()) + (e.defaut ? '<br><span class="note">Défaut vu : ' + h(e.defaut) + '</span>' : '') + '</li>').join('') + '</ul>' : '') + ((j.autonomie || []).length ? '<ul class="liste">' + j.autonomie.map(a => '<li>' + q(a.nageur) + 'en autonomie, ' + a.nb + ' × ' + a.duree + ' min, ' + a.volume + ' m, ' + a.freq + ' fois par semaine</li>').join('') + '</ul>' : '') + '</details>' : '<p class="note">Pas de contenu noté.</p>') + '</div>';
 }
 /** Nouvelle séance pour ce client. La séance ouverte est d'abord rangée toute seule : rien ne se perd. */
 function commencer(id) {
   if (S.nageurs.some(n => n.id === id) && S.date === auj() && contenu()) { aller('seance'); return; }
   if (contenu() && (S.change || !S.range)) { mettreEnFile(); toast('La séance précédente a été gardée.'); }
-  S = neuve(); S.client = id; S.vueSeance = true;
+  S = neuve(); choisis = []; S.client = id; S.vueSeance = true;
   const ns = D.nageurs.filter(n => n.id === id); ns.slice(0, 3).forEach(n => S.nageurs.push({ id: n.id, nom: n.nom, public: n.public, niveau: n.niveau }));
   if (ns.some(n => Object.keys(n.notes || {}).length)) S.type = 'Suivi';
   if (ns.length && ns.length <= 3) { S.frise = depart(); aller('seance'); } else aller('qui');
@@ -264,108 +276,255 @@ function menu() {
 }
 
 // ----- Séance : exercices -----
-const DISTANCES = [25, 50, 75, 100, 150, 200, 300, 400], NAGES = ['crawl', 'dos', 'brasse', 'papillon', '4 nages'], FORMES = ['', 'jambes', 'bras seuls', 'un bras', 'éducatif', 'coulées'];
-let brouillon = { d: 50, nage: 'crawl', forme: '' };
+// Nages, formes, précisions, matériel et allures : listes du Grimoire (../nageurs/donnees.js), une seule liste pour les deux applis.
+const FOIS = [2, 3, 4, 5, 6, 8, 10, 12];
+const nomNage = i => (NAGES.find(n => n.id === i) || NAGES[0]).nom, laForme = i => FORMES.find(f => f.id === i) || FORMES[0];
+const precisions = b => { const f = laForme(b.forme); return f.prec === 'EDUCATIFS' ? EDUCATIFS[b.nage] || [] : f.prec; };
+const textePartie = b => { const f = laForme(b.forme); return b.d + ' m ' + nomNage(b.nage) + (f.texte ? ' ' + f.texte : '') + (b.prec ? ' ' + b.prec : '') + (b.plus ? ' + ' + b.plus : '') + (b.allure ? ', ' + b.allure : ''); };
+let brouillon = { d: 50, nage: 'crawl', forme: 'complete', prec: '', plus: '', allure: '' }, choisis = [], foisChoix = 3;
+
+// ----- Bibliothèque commune : le Carnet, l'historique, le Grimoire de cet appareil, les ateliers -----
+function grimoire() {
+  let l = []; const parties = e => (e.parties || []).map(b => ({ texte: textePartie(b), d: +b.d || 0, nage: nomNage(b.nage), consigne: (e.parties.length === 1 && e.consigne) || '', reussi: (e.parties.length === 1 && e.reussi) || '' }));
+  try { const g = DEMO ? null : JSON.parse(localStorage.getItem('bordDeBassin.v1')); if (g) l = (g.biblio || []).concat(...(g.seances || []).map(s => s.exercices || [])); } catch (e) { /* Grimoire absent de cet appareil */ }
+  if (!l.length) l = [].concat(...SEANCES_DEPART.map(s => s.exercices));
+  return [].concat(...l.map(parties));
+}
+let cacheBiblio = null;
+function biblio() {
+  if (cacheBiblio && cacheBiblio.pour === D) return cacheBiblio.l;
+  const vus = {}, l = [], mettre = (x, n) => { const c = plat(x.texte).trim(); if (!c) return; if (vus[c]) { vus[c].n = Math.max(vus[c].n, n); return; } vus[c] = { texte: x.texte, d: +x.d || 0, nage: x.nage || '', n, c: ' ' + c.replace(/[^a-z0-9]+/g, ' ') }; l.push(vus[c]); };
+  (D.biblio || []).forEach(x => mettre(x, x.n || 0)); grimoire().forEach(x => mettre(x, 0));
+  D.frises.forEach(f => f.etapes.forEach(e => e.ateliers.forEach(a => mettre({ texte: a.nom }, 0))));
+  const masques = (D.masques || []).map(t => plat(t).trim());
+  cacheBiblio = { pour: D, l: l.filter(x => !masques.includes(plat(x.texte).trim())) }; return cacheBiblio.l;
+}
+/** « 4x50 cr » → 4 fois, 50 m, crawl. Ce qui est écrit reste tel quel si rien n'est reconnu. */
+function comprendre(t) {
+  let fois = 1, r = t.trim().replace(/\s+/g, ' '); const f = r.match(/^(\d{1,2}) ?(?:x|×|\*|fois) ?(?=\S)/i); if (f) { fois = Math.max(1, +f[1]); r = r.slice(f[0].length); }
+  const m = r.match(/^(\d{2,4}) ?(?:m\b|mètres?)? ?(.*)$/i), d = m ? +m[1] : 0, mots = m ? m[2] : r;
+  const abr = { cr: 'crawl', pap: 'papillon', '4n': '4 nages', br: 'brasse' }, un = plat(mots).split(' ')[0], nage = (NAGES.find(n => un.length > 1 && (abr[un] === n.nom || plat(n.nom).indexOf(un) === 0)) || {}).nom || (NAGES.find(n => (' ' + plat(mots) + ' ').includes(' ' + n.nom + ' ')) || {}).nom || '';
+  const reste = nage && plat(nage).indexOf(un) === 0 || abr[un] === nage ? (nage + ' ' + mots.split(' ').slice(nage === '4 nages' && /^4 /.test(mots) ? 2 : 1).join(' ')).trim() : mots;
+  return { fois, d, nage, cherche: r, texte: d ? (d + ' m ' + reste).trim() : r.charAt(0).toUpperCase() + r.slice(1) };
+}
+function suggestions(t) {
+  const c = comprendre(t), q = plat(c.cherche).replace(/(\d+) ?m\b/g, '$1').split(/[^a-z0-9]+/).filter(Boolean); if (!q.length) return [];
+  const l = biblio().filter(x => q.every(m => x.c.includes(' ' + m))).sort((a, b) => b.n - a.n || a.c.indexOf(' ' + q[0]) - b.c.indexOf(' ' + q[0]) || a.texte.length - b.texte.length).slice(0, 5);
+  return l.map(x => ({ x, fois: c.fois }));
+}
+
+/** Les lignes d'une même répétition restent côte à côte : [{ g, fois, l: [exercices] }]. */
+function blocs() { const r = []; S.exos.forEach(x => { const b = r[r.length - 1]; if (x.g && b && b.g === x.g) b.l.push(x); else r.push({ g: x.g || '', fois: x.g ? S.series[x.g] || 1 : 1, l: [x] }); }); return r; }
+function totalMetres() { return blocs().reduce((t, b) => t + b.fois * b.l.reduce((s, x) => s + (x.d || 0), 0), 0); }
+function repeter(ids, fois) {
+  const i = S.exos.findIndex(x => ids.includes(x.id)), l = S.exos.filter(x => ids.includes(x.id)), g = 'g' + Date.now().toString(36);
+  const avant = S.exos.slice(0, i), ap = S.exos.slice(i).filter(x => !ids.includes(x.id));
+  // jamais au milieu d'une autre répétition : on se place après elle
+  const autre = avant.length && avant[avant.length - 1].g; while (autre && ap.length && ap[0].g === autre) avant.push(ap.shift());
+  l.forEach(x => { x.g = fois > 1 ? g : ''; }); if (fois > 1) S.series[g] = fois;
+  S.exos = avant.concat(l, ap);
+}
+function monter(id) {
+  const x = S.exos.find(y => y.id === id), B = blocs(), k = B.findIndex(b => b.l.includes(x)), b = B[k], i = b.l.indexOf(x);
+  if (i > 0) { b.l.splice(i, 1); b.l.splice(i - 1, 0, x); } else if (k > 0) { B.splice(k, 1); B.splice(k - 1, 0, b); }
+  S.exos = [].concat(...B.map(y => y.l));
+}
+
+function ligneExo(x, n, seul) {
+  const fait = S.nageurs.map(y => ((S.mesures[x.id] || {})[cleN(y)] || []).length).reduce((a, b) => Math.max(a, b), 0);
+  return '<div class="lexo"><label class="coche"><input type="checkbox" data-ch="' + x.id + '"' + (choisis.includes(x.id) ? ' checked' : '') + ' aria-label="Choisir ' + h(x.texte) + '"></label><div><b>' + n + '. ' + h(x.texte) + '</b>' + (fait ? '<br><span class="note">Chronométré ' + fait + ' fois</span>' : '') + '</div>' + (seul ? '<button data-x="' + x.id + '" class="principal">Chrono</button>' : '') + '</div>'
+    + cadreNote(x) + (fait ? '<details data-ex="' + x.id + '"' + (ouverts.t === x.id ? ' open' : '') + '><summary>Temps</summary>' + mesures(x) + '</details>' : '');
+}
+const ouverts = { t: '', menus: false };
 function seance() {
   if (!S.nageurs.length) { aller('qui'); return; }
-  S.vueSeance = true;
+  S.vueSeance = true; choisis = choisis.filter(i => S.exos.some(x => x.id === i));
   const conseil = []; S.nageurs.forEach(n => { const p = priorite(cleN(n)); if (p) p.e.ateliers.slice(0, 3).forEach(a => { if (!conseil.some(x => x.nom === a.nom) && !S.exos.some(x => x.texte === a.nom)) conseil.push(a); }); });
-  const choix = (id, l, v, nom) => '<label class="note">' + nom + '<select id="' + id + '">' + l.map(x => '<option value="' + x + '"' + (String(x) === String(v) ? ' selected' : '') + '>' + (x === '' ? 'complète' : x + (id === 'xd' ? ' m' : '')) + '</option>').join('') + '</select></label>';
-  app.innerHTML = '<h2>' + S.nageurs.map(n => h(n.nom)).join(', ') + '</h2><div class="rang" style="align-items:center"><span class="note">' + h(S.type === 'Diagnostic' ? 'Premier diagnostic' : S.type) + ', ' + jourFr(S.date) + '</span><button id="modif">Modifier</button></div>'
-    + '<h2>Exercices</h2>' + (S.exos.length ? S.exos.map((x, i) => '<section class="carte"><div class="exo"><div><b>' + (i + 1) + '. ' + h(x.texte) + '</b></div><button data-x="' + x.id + '" class="principal">Chrono</button></div>' + mesures(x)
-        + '<details data-ex="' + x.id + '"><summary>Remarque, ordre, retirer</summary><p><input data-rq="' + x.id + '" maxlength="300" placeholder="Remarque pour toi" aria-label="Remarque" value="' + h(x.remarque || '') + '"></p><div class="rang"><button data-haut="' + i + '"' + (i ? '' : ' disabled') + '>Monter</button><button data-ret="' + i + '">Retirer</button></div></details></section>').join('') : '<p>Ajoute ce que tu fais, au fur et à mesure.</p>')
-    + '<section class="carte"><h3>Ajouter un exercice</h3><div class="deux" style="margin:10px 0">' + choix('xd', DISTANCES, brouillon.d, 'Distance') + choix('xn', NAGES, brouillon.nage, 'Nage') + '</div>' + choix('xf', FORMES, brouillon.forme, 'Forme')
-      + '<p><button class="principal" id="xok">Ajouter</button></p><p><input id="xt" maxlength="150" placeholder="Ou écris ton exercice" aria-label="Exercice libre" autocomplete="off"></p><p><button id="xl">Ajouter ce texte</button></p>'
-      + (conseil.length ? '<p class="note">Pour leur priorité, dans ta bibliothèque</p><div class="rang">' + conseil.slice(0, 6).map(a => '<button data-at="' + h(a.nom) + '">' + h(a.nom) + '</button>').join('') + '</div>' : '') + '</section>';
-  menu();
+  const f = laForme(brouillon.forme), prec = precisions(brouillon);
+  const choix = (c, l, nom, vide) => l.length ? '<label class="note">' + nom + '<select data-br="' + c + '">' + (vide ? '<option value="">' + vide + '</option>' : '') + l.map(x => { const v = x.id || x, t = x.nom || x; return '<option value="' + h(v) + '"' + (String(v) === String(brouillon[c]) ? ' selected' : '') + '>' + h(t) + (c === 'd' ? ' m' : '') + '</option>'; }).join('') + '</select></label>' : '';
+  let n = 0;
+  app.innerHTML = '<h2>' + S.nageurs.map(y => h(y.nom)).join(', ') + '</h2><div class="rang" style="align-items:center"><span class="note">' + h(S.type === 'Diagnostic' ? 'Premier diagnostic' : S.type) + ', ' + jourFr(S.date) + '</span><button id="modif">Modifier</button></div>'
+    + recups()
+    + '<h2>Exercices' + (totalMetres() ? ' <small class="note">' + totalMetres().toLocaleString('fr-FR') + ' m</small>' : '') + '</h2>'
+    + (S.exos.length ? blocs().map(b => '<section class="carte' + (b.g ? ' serie' : '') + '">' + (!b.g ? '' : '<div class="exo"><div>' + '<h3>' + b.fois + ' fois</h3>' + (b.l.some(x => x.d) ? '<span class="note">' + b.fois + ' × ' + b.l.reduce((s, x) => s + (x.d || 0), 0) + ' m</span>' : '') + '</div>'
+        + '<button data-sep="' + b.g + '">Séparer</button>'
+        + '<button data-x="' + b.l[0].id + '" class="principal">Chrono</button></div>') + b.l.map(x => ligneExo(x, ++n, !b.g)).join('') + '</section>').join('')
+        + (choisis.length ? '<section class="carte choix"><b>' + (choisis.length > 1 ? choisis.length + ' lignes choisies' : '1 ligne choisie') + '</b><div class="rang" style="align-items:center;margin-top:8px"><label class="note">À faire<select id="fois">' + [1].concat(FOIS).map(x => '<option value="' + x + '"' + (x === foisChoix ? ' selected' : '') + '>' + x + ' fois</option>').join('') + '</select></label><button class="principal" id="rep">Répéter</button></div><div class="rang petits">' + (choisis.length === 1 && S.exos[0].id !== choisis[0] ? '<button data-haut="' + choisis[0] + '">Monter</button>' : '') + '<button id="ret">Retirer</button><button id="rien">Fermer</button></div></section>'
+          : '<p class="note">Coche une ou plusieurs lignes pour écrire « 3 fois », les déplacer ou les retirer.</p>') : '<p>Ajoute ce que tu fais, au fur et à mesure.</p>')
+    + '<section class="carte"><h3>Ajouter un exercice</h3><p><input id="xt" maxlength="150" placeholder="Écris, par exemple 50 crawl" aria-label="Nouvel exercice" autocomplete="off" enterkeyhint="done"></p><div id="sug" class="clients"></div>'
+      + '<details id="menus"' + (ouverts.menus ? ' open' : '') + '><summary>Choisir dans des menus</summary><div class="deux">' + choix('d', DISTANCES, 'Distance') + choix('nage', NAGES, 'Nage') + choix('forme', FORMES, 'Forme') + choix('prec', prec, 'Précision', 'aucune') + choix('plus', f.plus, 'Matériel', 'aucun') + choix('allure', ALLURES, 'Allure', 'libre') + '</div>'
+      + '<p><button class="principal" id="xok">Ajouter ' + h(textePartie(brouillon)) + '</button></p></details>'
+      + (conseil.length ? '<p class="note">Pour leur priorité, dans tes ateliers</p><div class="rang">' + conseil.slice(0, 6).map(a => '<button data-at="' + h(a.nom) + '">' + h(a.nom) + '</button>').join('') + '</div>' : '') + '</section>';
+  menu(); battre();
   const re = () => { const y = window.scrollY; sauver(true); dessiner(); window.scrollTo(0, y); };
-  const ajouter = o => { S.exos.push(Object.assign({ id: 'e' + Date.now().toString(36) }, o)); re(); };
-  $('#modif').onclick = () => aller('qui');
-  [['xd', 'd'], ['xn', 'nage'], ['xf', 'forme']].forEach(p => { $('#' + p[0]).onchange = e => { brouillon[p[1]] = p[1] === 'd' ? +e.target.value : e.target.value; }; });
-  $('#xok').onclick = () => ajouter({ d: brouillon.d, nage: brouillon.nage, texte: brouillon.d + ' m ' + brouillon.nage + (brouillon.forme ? ', ' + brouillon.forme : '') });
-  $('#xl').onclick = () => { const t = $('#xt').value.trim(); if (!t) { toast('Écris d\'abord l\'exercice.'); return; } ajouter({ d: 0, nage: '', texte: t }); };
+  const ajouter = (o, fois) => { const x = Object.assign({ id: 'e' + Date.now().toString(36) + S.exos.length }, o); S.exos.push(x); if (fois > 1) repeter([x.id], fois); re(); toast('Ajouté : ' + (fois > 1 ? fois + ' fois ' : '') + x.texte + '.'); };
+  const libre = () => { const t = $('#xt').value; if (!t.trim()) return; const c = comprendre(t); ajouter({ d: c.d, nage: c.nage, texte: c.texte }, c.fois); };
+  $('#xt').oninput = () => {
+    const t = $('#xt').value, c = comprendre(t), l = suggestions(t), z = $('#sug'), pareil = l.some(s => plat(s.x.texte) === plat(c.texte));
+    z.innerHTML = !t.trim() ? '' : l.map((s, i) => '<button data-su="' + i + '"><span>' + (s.fois > 1 ? s.fois + ' fois ' : '') + h(s.x.texte) + '</span><small></small><small>' + (s.x.n ? 'déjà fait ' + s.x.n + ' fois' : 'bibliothèque') + '</small></button>').join('') + (pareil || !c.texte ? '' : '<button id="xl"><span>' + (c.fois > 1 ? c.fois + ' fois ' : '') + h(c.texte) + '</span><small></small><small>nouveau</small></button>');
+    z.querySelectorAll('[data-su]').forEach(b => b.onclick = () => { const s = l[b.dataset.su]; ajouter({ d: s.x.d, nage: s.x.nage, texte: s.x.texte }, s.fois); });
+    if ($('#xl')) $('#xl').onclick = libre;
+  };
+  $('#xt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); libre(); } };
+  $('#modif').onclick = () => aller('qui'); $('#menus').ontoggle = e => { ouverts.menus = e.target.open; };
+  app.querySelectorAll('[data-br]').forEach(b => b.onchange = () => { const c = b.dataset.br; brouillon[c] = c === 'd' ? +b.value : b.value; if (c === 'forme') { brouillon.prec = ''; brouillon.plus = ''; } if (c === 'nage' && brouillon.forme === 'educatif') brouillon.prec = ''; const y = window.scrollY; dessiner(); window.scrollTo(0, y); });
+  $('#xok').onclick = () => ajouter({ d: brouillon.d, nage: nomNage(brouillon.nage), texte: textePartie(brouillon) });
   app.querySelectorAll('[data-at]').forEach(b => b.onclick = () => ajouter({ d: 0, nage: '', texte: b.dataset.at }));
   app.querySelectorAll('[data-x]').forEach(b => b.onclick = () => ouvrirChrono(b.dataset.x));
-  app.querySelectorAll('[data-rq]').forEach(i => i.oninput = () => { S.exos.find(x => x.id === i.dataset.rq).remarque = i.value; sauver(true); });
-  app.querySelectorAll('[data-haut]').forEach(b => b.onclick = () => { const i = +b.dataset.haut; S.exos.splice(i - 1, 0, S.exos.splice(i, 1)[0]); re(); });
-  app.querySelectorAll('[data-ret]').forEach(b => b.onclick = () => { const i = +b.dataset.ret, x = S.exos.splice(i, 1)[0], sid = S.sid; re(); toast('Exercice retiré.', 'Remettre', () => { if (S.sid !== sid) return; S.exos.splice(i, 0, x); re(); }); });
-  brancherMesures(re);
+  app.querySelectorAll('[data-ex]').forEach(d => d.ontoggle = () => { if (d.open) ouverts.t = d.dataset.ex; else if (ouverts.t === d.dataset.ex) ouverts.t = ''; });
+  app.querySelectorAll('[data-ch]').forEach(b => b.onchange = () => { choisis = b.checked ? choisis.concat(b.dataset.ch) : choisis.filter(i => i !== b.dataset.ch); const y = window.scrollY; dessiner(); window.scrollTo(0, y); });
+  if ($('#fois')) { $('#fois').onchange = e => { foisChoix = +e.target.value; }; $('#rep').onclick = () => { if (chronoSur(choisis)) return; repeter(choisis, foisChoix); choisis = []; re(); }; $('#rien').onclick = () => { choisis = []; dessiner(); }; }
+  app.querySelectorAll('[data-sep]').forEach(b => b.onclick = () => { const l = S.exos.filter(x => x.g === b.dataset.sep); if (chronoSur(l.map(x => x.id))) return; l.forEach(x => { x.g = ''; }); re(); });
+  app.querySelectorAll('[data-haut]').forEach(b => b.onclick = () => { if (chronoSur([b.dataset.haut])) return; monter(b.dataset.haut); re(); });
+  if ($('#ret')) $('#ret').onclick = () => { if (chronoSur(choisis)) return; const av = S.exos.slice(), sid = S.sid, nb = choisis.length; S.exos = S.exos.filter(x => !choisis.includes(x.id)); choisis = []; re(); toast(nb > 1 ? nb + ' exercices retirés.' : 'Exercice retiré.', 'Remettre', () => { if (S.sid !== sid) return; S.exos = av.concat(S.exos.filter(x => !av.includes(x))); re(); }); };
+  brancherMesures(re); brancherNotes();
 }
+/** Un chrono en route sur ces lignes : on ne change pas la série sous ses pieds. */
+function chronoSur(ids) { const oui = !!S.ch && S.ch.exos.some(i => ids.includes(i)); if (oui) toast('Un chrono est ouvert sur cet exercice.', 'Y aller', () => aller('chrono')); return oui; }
+
+// ----- Notes par exercice, tapées ou dictées. La voix est transcrite par le navigateur (Chrome : par Google). -----
+const Voix = window.SpeechRecognition || window.webkitSpeechRecognition;
+let dictee = null;
+function cadreNote(x) { return '<div class="notes"><textarea data-rq="' + x.id + '" maxlength="600" rows="1" placeholder="Note pour toi" aria-label="Note, ' + h(x.texte) + '">' + h(x.remarque || '') + '</textarea><button data-mic="' + x.id + '" aria-label="Dicter la note, ' + h(x.texte) + '">Dicter</button></div>'; }
+function finDictee() { if (!dictee) return; const d = dictee; dictee = null; try { d.r.stop(); } catch (e) { /* déjà arrêtée */ } const b = app.querySelector('[data-mic="' + d.id + '"]'); if (b) { b.textContent = 'Dicter'; b.classList.remove('ecoute'); } }
+function brancherNotes() {
+  const haut = t => { t.style.height = 'auto'; t.style.height = Math.max(48, t.scrollHeight + 2) + 'px'; };
+  const garderNote = (id, v) => { const x = S.exos.find(y => y.id === id); if (x) { x.remarque = v.slice(0, 600); sauver(true); } };
+  app.querySelectorAll('[data-rq]').forEach(t => { haut(t); t.oninput = () => { garderNote(t.dataset.rq, t.value); haut(t); }; });
+  app.querySelectorAll('[data-mic]').forEach(b => b.onclick = () => {
+    const id = b.dataset.mic, zone = () => app.querySelector('[data-rq="' + id + '"]');
+    if (dictee) { const meme = dictee.id === id; finDictee(); if (meme) return; }
+    const clavier = m => { finDictee(); if (zone()) zone().focus(); toast(m + ' Utilise le micro de ton clavier.'); };
+    if (!Voix) { clavier('Ce navigateur ne sait pas dicter ici.'); return; }
+    const d = dictee = { id, r: null, base: zone().value.trim() }; b.textContent = 'Arrêter'; b.classList.add('ecoute');
+    // Une phrase à la fois, puis on réécoute : en continu, Android répète des mots
+    const ecouter = () => {
+      const r = d.r = new Voix(); r.lang = 'fr-FR'; r.interimResults = true; r.continuous = false; let der = '';
+      r.onresult = e => { der = Array.from(e.results).map(y => y[0].transcript).join('').trim(); const t = (d.base ? d.base + (/[.!?]$/.test(d.base) ? ' ' : '. ') : '') + der.charAt(0).toUpperCase() + der.slice(1); garderNote(id, t); if (zone()) { zone().value = t; haut(zone()); } d.der = t; };
+      r.onerror = e => { if (dictee !== d) return; if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'audio-capture') clavier('Micro non autorisé ici.'); else if (e.error === 'network') clavier('La dictée a besoin du réseau.'); else if (e.error === 'no-speech') finDictee(); };
+      r.onend = () => { if (d.der) { d.base = d.der; } if (dictee === d) { if (der) ecouter(); else finDictee(); } };
+      try { r.start(); } catch (e) { clavier('La dictée n\'a pas démarré.'); }
+    };
+    ecouter();
+  });
+}
+
+// ----- Temps gardés -----
 const temps = ms => { const d = Math.round(ms / 100), m = Math.floor(d / 600), s = d - m * 600; return m + ':' + String(Math.floor(s / 10)).padStart(2, '0') + ',' + s % 10; };
+const court = ms => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const cleRec = (x, d) => d + '|' + (x.nage || '') + '|' + x.texte;
 function record(n, x, d) { const f = D.nageurs.find(y => cleN(y) === cleN(n)); return ((f || {}).records || {})[cleRec(x, d)] || 0; }
 function mesures(x) {
   return S.nageurs.map(n => ((S.mesures[x.id] || {})[cleN(n)] || []).map((c, i) => {
     const rec = record(n, x, c.d), t = c.splits.filter(p => p.m);
-    return '<div class="virage"><div class="exo"><div><b>' + h(n.nom) + '</b> ' + temps(c.ms) + ' sur ' + c.d + ' m' + (rec ? '<br><span class="note">' + (c.ms < rec ? 'Record battu, avant ' : 'Record ') + temps(rec) + '</span>' : '') + '</div><button data-ann="' + x.id + '#' + i + '" data-k="' + h(cleN(n)) + '">Annuler</button></div>'
-      + '<details><summary>Détail</summary><table><tr><th>Mètres</th><th>Tranche</th><th>Virage</th><th>Coulée</th></tr>' + c.splits.map(p => '<tr><td>' + (p.m || 'Départ') + '</td><td>' + (p.m ? temps(p.ms - ((t[t.indexOf(p) - 1] || {}).ms || 0)) : '') + '</td><td>' + (p.virage || '') + '</td><td>' + (p.coulee ? String(p.coulee).replace('.', ',') + ' m' : '') + ((p.prop || []).length ? '<br>' + p.prop.join(' + ').toLowerCase() : '') + '</td></tr>').join('') + '</table></details></div>';
+    return '<div class="virage"><div class="exo"><div><b>' + h(n.nom) + '</b> ' + temps(c.ms) + (c.d ? ' sur ' + c.d + ' m' : '') + (c.recup ? '<br><span class="note">Parti après ' + court(c.recup) + ' de récup</span>' : '') + (rec ? '<br><span class="note">' + (c.ms < rec ? 'Record battu, avant ' : 'Record ') + temps(rec) + '</span>' : '') + '</div><button data-ann="' + x.id + '#' + i + '" data-k="' + h(cleN(n)) + '">Annuler</button></div>'
+      + (c.splits.length ? '<details><summary>Détail</summary><table><tr><th>Mètres</th><th>Tranche</th><th>Virage</th><th>Coulée</th></tr>' + c.splits.map(p => '<tr><td>' + (p.m || 'Départ') + '</td><td>' + (p.m ? temps(p.ms - ((t[t.indexOf(p) - 1] || {}).ms || 0)) : '') + '</td><td>' + (p.virage || '') + '</td><td>' + (p.coulee ? String(p.coulee).replace('.', ',') + ' m' : '') + ((p.prop || []).length ? '<br>' + p.prop.join(' + ').toLowerCase() : '') + '</td></tr>').join('') + '</table></details>' : '') + '</div>';
   }).join('')).join('');
 }
 function brancherMesures(re) {
   app.querySelectorAll('[data-ann]').forEach(b => b.onclick = () => { const p = b.dataset.ann.split('#'), l = S.mesures[p[0]][b.dataset.k], x = l.splice(+p[1], 1)[0], sid = S.sid; re(); toast('Chrono annulé.', 'Remettre', () => { if (S.sid !== sid) return; l.splice(+p[1], 0, x); re(); }); });
 }
 
-// ----- Chrono : une tuile par nageur ; chaque touche = un mur. L'heure de départ est gardée : le chrono survit à un écran éteint. -----
+// ----- Chrono : une tuile par nageur. Chaque touche = un mur ; à l'arrivée la récupération tourne, et Cairn relance quand il veut.
+// Dans une série (« 3 fois »), chaque départ passe à la ligne suivante, nageur par nageur. L'heure est gardée : un écran éteint n'arrête rien. -----
 let boucle = 0, veille = null;
+const RECUP_MAX = 30 * 6e4;      // au-delà, ce n'est plus une récupération
 function arreterHorloge() { cancelAnimationFrame(boucle); boucle = 0; }
+function battre() { arreterHorloge(); if (!app.querySelector('[data-t],[data-rc]')) return; const tic = () => { const t = Date.now(); app.querySelectorAll('[data-t]').forEach(z => { z.textContent = temps(t - z.dataset.t); }); app.querySelectorAll('[data-rc]').forEach(z => { z.textContent = court(t - z.dataset.rc); }); boucle = requestAnimationFrame(tic); }; tic(); }
+const recupDe = k => { const f = S.fins[k]; return f && Date.now() - f < RECUP_MAX ? f : 0; };
+function recups() {
+  if (S.ch && Object.values(S.ch.par).some(p => p.t0 || p.faits.length)) return '<div class="carte exo"><div><b>Chrono en route</b></div><button class="principal" data-x="' + S.ch.exos[0] + '">Y retourner</button></div>';
+  const l = S.nageurs.filter(n => recupDe(cleN(n)));
+  return l.length ? '<p class="note">Récupération : ' + l.map(n => h(n.nom) + ' <b data-rc="' + recupDe(cleN(n)) + '"></b>').join(', ') + '</p>' : '';
+}
+const vierge = () => ({ t0: 0, touches: [], dep: {}, pas: 0, recup: 0, faits: [] });
+const PROPULSIONS = ['Brasse', 'Battement', 'Laisse glisser', 'Ondulation'];
 function ouvrirChrono(idx) {
-  if (S.ch && S.ch.exo !== idx && Object.values(S.ch.par).some(p => p.t0)) { toast('Un chrono est déjà ouvert sur un autre exercice.', 'Y aller', () => aller('chrono')); return; }
-  if (!S.ch || S.ch.exo !== idx) { const x = S.exos.find(y => y.id === idx); S.ch = { exo: idx, d: x.d || 50, par: {} }; S.nageurs.forEach(n => { S.ch.par[cleN(n)] = vierge(); }); }
+  const enCours = S.ch && Object.values(S.ch.par).some(p => p.t0 || p.faits.length);
+  if (enCours && !S.ch.exos.includes(idx)) { toast('Un chrono est déjà ouvert sur un autre exercice.', 'Y aller', () => aller('chrono')); return; }
+  if (!enCours) { const b = blocs().find(y => y.l.some(x => x.id === idx)); S.ch = { exos: b.l.map(x => x.id), fois: b.fois, serie: !!b.g, dist: {}, par: {}, fins: Object.assign({}, S.fins) }; b.l.forEach(x => { S.ch.dist[x.id] = x.d || 0; }); S.nageurs.forEach(n => { S.ch.par[cleN(n)] = vierge(); }); }
   aller('chrono');
 }
-const vierge = () => ({ t0: 0, touches: [], depart: 0, departProp: [] });
-const PROPULSIONS = ['Brasse', 'Battement', 'Laisse glisser', 'Ondulation'];
-const nbMurs = () => Math.max(1, Math.ceil(S.ch.d / S.bassin));
-const metres = i => Math.min((i + 1) * S.bassin, S.ch.d);
-const fini = p => p.touches.length >= nbMurs();
+const exoDuPas = pas => S.exos.find(x => x.id === S.ch.exos[pas % S.ch.exos.length]);
+const distDuPas = pas => S.ch.dist[S.ch.exos[pas % S.ch.exos.length]] || 0;
+const nbMurs = d => Math.max(1, Math.ceil(d / S.bassin));
+const metres = (i, d) => Math.min((i + 1) * S.bassin, d);
+const arrive = p => !!p.t0 && p.touches.length >= nbMurs(distDuPas(p.pas));
+const tour = pas => { const C = S.ch, nb = C.exos.length, t = Math.floor(pas / nb) + 1; return C.serie ? t + ' sur ' + C.fois : 'passage ' + t; };
 function chrono() {
-  const C = S.ch, x = C && S.exos.find(y => y.id === C.exo); if (!x) { S.ch = null; aller('seance'); return; }
+  const C = S.ch; if (!C || !C.exos.every(i => S.exos.some(x => x.id === i))) { S.ch = null; aller('seance'); return; }
   S.nageurs.forEach(n => { C.par[cleN(n)] = C.par[cleN(n)] || vierge(); });
-  const parti = S.nageurs.some(n => C.par[cleN(n)].t0), l = [...new Set(DISTANCES.concat(C.d))].sort((a, b) => a - b);
-  app.innerHTML = '<h2>' + h(x.texte) + '</h2>' + (parti ? '<p class="note">' + C.d + ' m, bassin de ' + S.bassin + ' m. Touche le nageur à chaque mur.</p>'
-      : '<div class="deux"><label class="note">Distance<select id="cd">' + l.map(d => '<option value="' + d + '"' + (d === C.d ? ' selected' : '') + '>' + d + ' m</option>').join('') + '</select></label><label class="note">Bassin<select id="cb">' + [25, 50].map(d => '<option value="' + d + '"' + (d === S.bassin ? ' selected' : '') + '>' + d + ' m</option>').join('') + '</select></label></div>'
-      + (S.nageurs.length > 1 ? '<p><button class="principal" id="tous" style="width:100%;min-height:72px;font-size:21px">Départ ensemble</button></p><p class="note">Ou touche chaque nageur à son départ.</p>' : ''))
-    + S.nageurs.map((n, i) => '<section class="carte" data-i="' + i + '"></section>').join('');
+  const parti = S.nageurs.some(n => { const p = C.par[cleN(n)]; return p.t0 || p.faits.length; }), xs = C.exos.map(i => S.exos.find(x => x.id === i)), l = [...new Set(DISTANCES.concat(C.dist[C.exos[0]]))].filter(Boolean).sort((a, b) => a - b);
+  const prets = S.nageurs.filter(n => { const p = C.par[cleN(n)]; return !p.t0 || arrive(p); });
+  app.innerHTML = '<h2>' + (C.serie ? C.fois + ' fois' : h(xs[0].texte)) + '</h2>' + (C.serie ? '<ol class="liste">' + xs.map(x => '<li>' + h(x.texte) + '</li>').join('') + '</ol>' : '')
+    + (parti ? '<p class="note">Touche le nageur à chaque mur. À l\'arrivée, sa récupération tourne ; touche-le pour le relancer.</p>'
+      : '<div class="deux">' + (C.serie ? '' : '<label class="note">Distance<select id="cd"><option value="0">sans distance</option>' + l.map(d => '<option value="' + d + '"' + (d === C.dist[C.exos[0]] ? ' selected' : '') + '>' + d + ' m</option>').join('') + '</select></label>') + '<label class="note">Bassin<select id="cb">' + [25, 50].map(d => '<option value="' + d + '"' + (d === S.bassin ? ' selected' : '') + '>' + d + ' m</option>').join('') + '</select></label></div>')
+    + (S.nageurs.length > 1 ? '<p id="ens"' + (prets.length === S.nageurs.length ? '' : ' hidden') + '><button class="principal" id="tous" style="width:100%;min-height:72px;font-size:21px">' + (parti ? 'Relancer ensemble' : 'Départ ensemble') + '</button></p>' : '')
+    + S.nageurs.map((n, i) => '<section class="carte" data-i="' + i + '"></section>').join('')
+    + '<h2>Notes</h2>' + xs.map(x => (C.serie ? '<p><b>' + h(x.texte) + '</b></p>' : '') + cadreNote(x)).join('');
   pied.innerHTML = '<div class="pied"><div class="large"><button id="raz">Annuler le chrono</button><button class="principal" id="ok">Garder les temps</button></div></div>';
-  S.nageurs.forEach((n, i) => tuile(i));
-  if ($('#cd')) { $('#cd').onchange = e => { C.d = +e.target.value; sauver(); }; $('#cb').onchange = e => { S.bassin = +e.target.value; sauver(); }; }
-  if ($('#tous')) $('#tous').onclick = () => { const t = Date.now(); S.nageurs.forEach(n => { C.par[cleN(n)].t0 = t; }); sauver(); veiller(); dessiner(); };
-  $('#raz').onclick = () => { const av = S.ch, sid = S.sid, vide = !parti; S.ch = null; sauver(); aller('seance'); if (!vide) toast('Chrono annulé.', 'Remettre', () => { if (S.sid !== sid || S.ch) return; S.ch = av; aller('chrono'); }); };
+  S.nageurs.forEach((n, i) => tuile(i)); brancherNotes();
+  if ($('#cd')) $('#cd').onchange = e => { C.dist[C.exos[0]] = +e.target.value; sauver(); };
+  if ($('#cb')) $('#cb').onchange = e => { S.bassin = +e.target.value; sauver(); };
+  if ($('#tous')) $('#tous').onclick = () => { const t = Date.now(); if (S.nageurs.some(n => { const p = C.par[cleN(n)]; return p.t0 && !arrive(p); })) return; S.nageurs.forEach(n => lancer(cleN(n), t)); sauver(); veiller(); dessiner(); };
+  $('#raz').onclick = () => { const av = S.ch, fins = Object.assign({}, S.fins), sid = S.sid; S.ch = null; S.fins = av.fins; sauver(); aller('seance'); if (parti || av.faits) toast('Chrono annulé.', 'Remettre', () => { if (S.sid !== sid || S.ch) return; S.ch = av; S.fins = fins; aller('chrono'); }); };
   $('#ok').onclick = garderTemps;
-  const tic = () => { const t = Date.now(); app.querySelectorAll('[data-t]').forEach(z => { z.textContent = temps(t - z.dataset.t); }); boucle = requestAnimationFrame(tic); };
-  arreterHorloge(); tic();
+  battre();
+}
+/** Départ, ou nouveau départ après une arrivée : la récupération mesurée est celle depuis la dernière arrivée, même sur un autre exercice. */
+function lancer(k, t) {
+  const p = S.ch.par[k], r = recupDe(k);
+  if (p.t0) { p.faits.push({ pas: p.pas, t0: p.t0, touches: p.touches, dep: p.dep, recup: p.recup }); p.pas++; p.touches = []; p.dep = {}; }
+  p.t0 = t; p.recup = r ? t - r : 0;
+}
+function annulerTouche(k) {
+  const p = S.ch.par[k];
+  if (p.touches.length) { if (arrive(p)) { if (p.finAv) S.fins[k] = p.finAv; else delete S.fins[k]; } p.touches.pop(); return; }
+  p.t0 = 0; const f = p.faits[p.faits.length - 1];
+  if (f && f.pas === p.pas - 1) { p.faits.pop(); Object.assign(p, f); }   // retour à la récupération
 }
 function tuile(i) {
-  const n = S.nageurs[i], p = S.ch.par[cleN(n)], z = app.querySelector('section[data-i="' + i + '"]'), der = p.touches[p.touches.length - 1], f = fini(p);
-  const ligne = (t, o, virage, k) => '<div class="virage"><b>' + t + '</b>' + (virage ? '<div class="rang" style="margin:6px 0">' + ['Culbute', 'Main'].map(v => '<button data-vi="' + k + '" data-ty="' + v + '" aria-pressed="' + (o.virage === v) + '" class="' + (o.virage === v ? 'choisi' : '') + '">' + (v === 'Main' ? 'Virage main' : v) + '</button>').join('') + '</div>' : '')
-    + '<div class="rang" style="align-items:center;margin-top:6px"><span class="note">Coulée</span><div class="pas"><button data-co="' + k + '" data-s="-0.5" aria-label="Coulée, moins 0,5 m">−</button><span>' + (o.coulee ? String(o.coulee).replace('.', ',') + ' m' : 'non notée') + '</span><button data-co="' + k + '" data-s="0.5" aria-label="Coulée, plus 0,5 m">+</button></div></div><div class="rang prop">' + PROPULSIONS.map(x => { const oui = (o.prop || []).includes(x); return '<button data-pr="' + k + '" data-x="' + x + '" aria-pressed="' + oui + '" class="' + (oui ? 'choisi' : '') + '">' + x + '</button>'; }).join('') + '</div></div>';
-  // Dernier virage en premier : c'est celui qu'on vient de voir
-  const v = p.touches.map((o, k) => k < nbMurs() - 1 ? ligne(metres(k) + ' m : ' + temps(o.ms), o, true, k) : '').reverse();
-  z.innerHTML = '<button class="tuile' + (f ? ' fini' : '') + '" ' + (f ? 'disabled style="opacity:1"' : '') + '><b>' + h(n.nom) + '</b>' + (!p.t0 ? '<span class="t">Départ</span>' : f ? '<span class="t">' + temps(der.ms) + '</span><span>Arrivé</span>'
-      : '<span class="t" data-t="' + p.t0 + '"></span><span>' + (p.touches.length === nbMurs() - 1 ? 'Touche à l\'arrivée' : 'Touche au mur des ' + metres(p.touches.length) + ' m') + (der ? ', dernier ' + temps(der.ms) : '') + '</span>') + '</button>'
-    + (p.t0 ? '<div class="rang" style="margin-top:8px"><button data-un>' + (der ? 'Annuler la dernière touche' : 'Annuler le départ') + '</button>' + (der ? '<button data-zero>Recommencer ' + h(n.nom) + '</button>' : '') + '</div>'
-      + (v[0] || '') + (v.length > 1 && v.slice(1).join('') ? (v[0] ? '<details' + (p.ouvert ? ' open' : '') + '><summary>Virages d\'avant</summary>' + v.slice(1).join('') + '</details>' : v.slice(1).join('')) : '') + ligne('Départ', { coulee: p.depart, prop: p.departProp }, false, -1) : '');
-  const re = () => { sauver(); tuile(i); };
-  z.querySelector('.tuile').onclick = () => { const t = Date.now(); if (!p.t0) { p.t0 = t; veiller(); sauver(); dessiner(); return; } if (der && t - p.t0 - der.ms < 1500) return; p.touches.push({ ms: t - p.t0 }); re(); };   // deux touches en moins de 1,5 s = un rebond du doigt
-  const un = z.querySelector('[data-un]'); if (un) un.onclick = () => { if (der) p.touches.pop(); else p.t0 = 0; sauver(); if (der) tuile(i); else dessiner(); };
-  const ze = z.querySelector('[data-zero]'); if (ze) ze.onclick = () => { const av = Object.assign({}, p), ch = S.ch; ch.par[cleN(n)] = vierge(); sauver(); dessiner(); toast('Chrono de ' + n.nom + ' annulé.', 'Remettre', () => { if (S.ch !== ch || S.vue !== 'chrono') return; ch.par[cleN(n)] = av; sauver(); dessiner(); }); };
-  const d = z.querySelector('details'); if (d) d.ontoggle = () => { p.ouvert = d.open; };
-  z.querySelectorAll('[data-vi]').forEach(b => b.onclick = () => { const o = p.touches[b.dataset.vi]; o.virage = o.virage === b.dataset.ty ? '' : b.dataset.ty; re(); });
+  const n = S.nageurs[i], k = cleN(n), p = S.ch.par[k], z = app.querySelector('section[data-i="' + i + '"]'), d = distDuPas(p.pas), der = p.touches[p.touches.length - 1], a = arrive(p), rc = recupDe(k), av = p.faits[p.faits.length - 1], suite = S.ch.exos.length > 1;
+  // Ce qui se note : le dernier virage d'abord, puis les autres, puis le passage d'avant
+  const entrees = (q, pre) => { const dq = distDuPas(q.pas), l = q.touches.map((o, j) => j < nbMurs(dq) - 1 ? { o, t: pre + metres(j, dq) + ' m : ' + temps(o.ms), virage: true } : null).filter(Boolean).reverse(); return l.concat(q.t0 ? { o: q.dep, t: pre + 'Départ' } : []); };
+  const E = entrees(p, '').concat(av ? entrees(av, 'Avant, ') : []);
+  const ligne = (e, j) => { const o = e.o; return '<div class="virage"><b>' + e.t + '</b>' + (e.virage ? '<div class="rang" style="margin:6px 0">' + ['Culbute', 'Main'].map(v => '<button data-vi="' + j + '" data-ty="' + v + '" aria-pressed="' + (o.virage === v) + '" class="' + (o.virage === v ? 'choisi' : '') + '">' + (v === 'Main' ? 'Virage main' : v) + '</button>').join('') + '</div>' : '')
+    + '<div class="rang" style="align-items:center;margin-top:6px"><span class="note">Coulée</span><div class="pas"><button data-co="' + j + '" data-s="-0.5" aria-label="Coulée, moins 0,5 m">−</button><span>' + (o.coulee ? String(o.coulee).replace('.', ',') + ' m' : 'non notée') + '</span><button data-co="' + j + '" data-s="0.5" aria-label="Coulée, plus 0,5 m">+</button></div></div><div class="rang prop">' + PROPULSIONS.map(x => { const oui = (o.prop || []).includes(x); return '<button data-pr="' + j + '" data-x="' + x + '" aria-pressed="' + oui + '" class="' + (oui ? 'choisi' : '') + '">' + x + '</button>'; }).join('') + '</div></div>'; };
+  const pasSuivant = p.t0 ? p.pas + 1 : p.pas, quoi = q => (suite ? h(exoDuPas(q).texte) + ', ' : '') + tour(q);
+  z.innerHTML = '<button class="tuile' + (a ? ' fini' : '') + '"><b>' + h(n.nom) + '</b>'
+    + (!p.t0 ? '<span class="t">Départ</span><span>' + quoi(p.pas) + (rc ? ', récup <b data-rc="' + rc + '"></b>' : '') + '</span>'
+      : a ? '<span class="t">Récup <span data-rc="' + (S.fins[k] || p.t0 + der.ms) + '"></span></span><span>Arrivé en ' + temps(der.ms) + '. ' + (S.ch.serie && pasSuivant >= S.ch.exos.length * S.ch.fois ? 'Série finie' : 'Touche pour relancer : ' + quoi(pasSuivant)) + '</span>'
+      : '<span class="t" data-t="' + p.t0 + '"></span><span>' + quoi(p.pas) + '</span><span>' + (p.touches.length === nbMurs(d) - 1 ? 'Touche à l\'arrivée' : 'Touche au mur des ' + metres(p.touches.length, d) + ' m') + (der ? ', dernier ' + temps(der.ms) : '') + '</span>') + '</button>'
+    + (p.t0 ? '<div class="rang" style="margin-top:8px"><button data-un>' + (der ? 'Annuler la dernière touche' : 'Annuler le départ') + '</button><button data-zero>Mesure ratée</button></div>' : '')
+    + (E.length ? ligne(E[0], 0) : '') + (E.length > 1 ? '<details' + (p.ouvert ? ' open' : '') + '><summary>Coulées et virages d\'avant</summary>' + E.slice(1).map((e, j) => ligne(e, j + 1)).join('') + '</details>' : '')
+    + (p.faits.length ? '<p class="note">' + p.faits.map(f => temps(f.touches[f.touches.length - 1].ms) + (f.recup ? ' (récup ' + court(f.recup) + ')' : '')).join(' · ') + '</p>' : '');
+  const re = () => { sauver(); tuile(i); const e = $('#ens'); if (e) { e.hidden = S.nageurs.some(m => { const q = S.ch.par[cleN(m)]; return q.t0 && !arrive(q); }); e.firstChild.textContent = S.nageurs.some(m => S.ch.par[cleN(m)].t0) ? 'Relancer ensemble' : 'Départ ensemble'; } battre(); };
+  z.querySelector('.tuile').onclick = () => {
+    const t = Date.now(), depuis = t - (der ? p.t0 + der.ms : p.t0);
+    if (p.t0 && depuis < 1500) return;   // deux touches en moins de 1,5 s = un rebond du doigt
+    if (!p.t0 || a) { const premier = !S.nageurs.some(m => { const q = S.ch.par[cleN(m)]; return q.t0 || q.faits.length; }); lancer(k, t); veiller(); if (premier) { sauver(); dessiner(); } else re(); return; }
+    p.touches.push({ ms: t - p.t0 }); if (arrive(p)) { p.finAv = S.fins[k] || 0; S.fins[k] = t; } re();
+  };
+  const un = z.querySelector('[data-un]'); if (un) un.onclick = () => { annulerTouche(k); re(); };
+  // Mesure ratée : ce passage seulement ; les précédents restent
+  const ze = z.querySelector('[data-zero]'); if (ze) ze.onclick = () => { const copie = JSON.stringify(p), fin = S.fins[k], ch = S.ch; if (a) { if (p.finAv) S.fins[k] = p.finAv; else delete S.fins[k]; } Object.assign(p, { t0: 0, touches: [], dep: {}, recup: 0 }); re(); toast('Passage de ' + n.nom + ' annulé.', 'Remettre', () => { if (S.ch !== ch || p.t0) return; Object.assign(p, JSON.parse(copie)); if (fin) S.fins[k] = fin; sauver(); if (S.vue === 'chrono') dessiner(); }); };
+  const det = z.querySelector('details'); if (det) det.ontoggle = () => { p.ouvert = det.open; };
+  z.querySelectorAll('[data-vi]').forEach(b => b.onclick = () => { const o = E[b.dataset.vi].o; o.virage = o.virage === b.dataset.ty ? '' : b.dataset.ty; re(); });
   // Plusieurs propulsions possibles dans une même coulée (ondulation puis battement)
-  z.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { const k = +b.dataset.pr, x = b.dataset.x, a = (k < 0 ? p.departProp : p.touches[k].prop) || [], l = a.includes(x) ? a.filter(y => y !== x) : a.concat(x); if (k < 0) p.departProp = l; else p.touches[k].prop = l; re(); });
+  z.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => { const o = E[b.dataset.pr].o, x = b.dataset.x, l = o.prop || []; o.prop = l.includes(x) ? l.filter(y => y !== x) : l.concat(x); re(); });
   // Premier appui : 5 m, une valeur courante, puis on ajuste de 0,5 en 0,5
-  z.querySelectorAll('[data-co]').forEach(b => b.onclick = () => { const k = +b.dataset.co, a = k < 0 ? p.depart : p.touches[k].coulee, c = a ? Math.max(0, Math.min(25, a + +b.dataset.s)) : 5; if (k < 0) p.depart = c; else p.touches[k].coulee = c; re(); });
+  z.querySelectorAll('[data-co]').forEach(b => b.onclick = () => { const o = E[b.dataset.co].o; o.coulee = o.coulee ? Math.max(0, Math.min(25, o.coulee + +b.dataset.s)) : 5; re(); });
 }
 function garderTemps() {
-  const C = S.ch, ok = S.nageurs.filter(n => C.par[cleN(n)].touches.length), encours = S.nageurs.filter(n => { const p = C.par[cleN(n)]; return p.t0 && !fini(p); });
+  const C = S.ch, passages = n => { const p = C.par[cleN(n)]; return p.faits.concat(p.t0 && p.touches.length ? p : []); }, ok = S.nageurs.filter(n => passages(n).length), encours = S.nageurs.filter(n => { const p = C.par[cleN(n)]; return p.t0 && !arrive(p); });
   if (!ok.length) { toast('Aucun temps à garder pour le moment.'); return; }
   const faire = () => {
-    ok.forEach(n => {
-      const p = C.par[cleN(n)], l = p.touches, M = S.mesures[C.exo] = S.mesures[C.exo] || {};
-      const sp = l.map((o, i) => ({ m: metres(i), ms: o.ms, virage: i < nbMurs() - 1 ? o.virage || '' : '', coulee: i < nbMurs() - 1 ? o.coulee || 0 : 0, prop: i < nbMurs() - 1 ? o.prop || [] : [] }));
-      if (p.depart || (p.departProp || []).length) sp.unshift({ m: 0, ms: 0, virage: '', coulee: p.depart, prop: p.departProp || [] });
-      (M[cleN(n)] = M[cleN(n)] || []).push({ d: metres(l.length - 1), ms: l[l.length - 1].ms, splits: sp });
-    });
+    ok.forEach(n => passages(n).forEach(p => {
+      const d = distDuPas(p.pas), murs = nbMurs(d), l = p.touches, idx = C.exos[p.pas % C.exos.length], M = S.mesures[idx] = S.mesures[idx] || {}, dep = p.dep || {};
+      const sp = d ? l.map((o, i) => { const v = i < murs - 1; return { m: metres(i, d), ms: o.ms, virage: v ? o.virage || '' : '', coulee: v ? o.coulee || 0 : 0, prop: v ? o.prop || [] : [] }; }) : [];
+      if (dep.coulee || (dep.prop || []).length) sp.unshift({ m: 0, ms: 0, virage: '', coulee: dep.coulee || 0, prop: dep.prop || [] });
+      (M[cleN(n)] = M[cleN(n)] || []).push({ d: d ? metres(l.length - 1, d) : 0, ms: l[l.length - 1].ms, splits: sp, recup: p.recup || 0 });
+    }));
     S.ch = null; sauver(true); if (veille) { veille.release().catch(() => {}); veille = null; } aller('seance'); toast('Temps gardés.');
   };
   if (encours.length) toast(encours.map(n => n.nom).join(', ') + ' : pas encore à l\'arrivée.', 'Garder quand même', () => { if (S.ch === C) faire(); }); else faire();
@@ -489,7 +648,7 @@ function bilan() {
 // ===== 5. Départ =====
 window.addEventListener('online', viderFile);
 if (!S.sid || !S.exos || (S.date !== auj() && !contenu())) S = neuve();
-S = Object.assign(neuve(), S);
+S = Object.assign(neuve(), S); if (S.ch && !S.ch.exos) S.ch = null;
 if (!D && S.vue !== 'accueil') S.vue = 'accueil';
 dessiner();
 if (!DEMO) { viderFile(); rafraichir(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); }

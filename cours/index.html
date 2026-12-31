@@ -86,6 +86,10 @@ details{margin-top:10px}summary{cursor:pointer;min-height:44px;display:flex;alig
 .pied .choisi{background:var(--clair);color:#14324a;border-color:var(--clair)}
 .pied .menu{display:flex;gap:6px}.pied .menu button{flex:1 1 auto;padding:8px 6px;font-size:15px;min-width:0}.pied button{padding:8px 4px}
 table{border-collapse:collapse;width:100%;font:400 15px system-ui,sans-serif;font-variant-numeric:tabular-nums}td,th{padding:6px 4px;border-bottom:1px solid var(--filet);text-align:left}
+.serie{border-left:6px solid var(--or)}.lexo{display:flex;gap:10px;align-items:flex-start;margin-top:14px;padding-top:12px;border-top:1px solid var(--filet)}.exo+.lexo{border-top:0;padding-top:0;margin-top:0}
+.lexo>div{flex:1;min-width:0;padding-top:10px}.coche{flex:none;display:grid;place-items:center;width:44px;height:44px}.coche input{width:26px;height:26px;min-height:0;accent-color:var(--eau)}
+.notes{display:flex;gap:8px;align-items:flex-start;margin-top:8px}.notes textarea{flex:1;min-width:0;min-height:48px;resize:none;overflow:hidden}.notes button{flex:none}.ecoute{background:#9d2f22;color:#fff;border-color:#9d2f22}
+.lexo:first-child{border-top:0;padding-top:0;margin-top:0}.lexo>button{flex:none}.petits{margin-top:8px}.petits button{padding:8px 10px;font-size:15px}.choix{border:2px solid var(--eau);position:sticky;bottom:92px;z-index:3}
 </style>
 </head>
 <body>
@@ -93,6 +97,7 @@ table{border-collapse:collapse;width:100%;font:400 15px system-ui,sans-serif;fon
 <main id="app"></main>
 <div id="pied"></div>
 <div id="toast" role="status" hidden></div>
+<script src="../nageurs/donnees.js"></script>
 <script src="cours.js"></script>
 </body>
 </html>
